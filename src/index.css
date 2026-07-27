@@ -1,0 +1,62 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  background-color: #0A0A0A;
+}
+
+body {
+  @apply bg-bg text-white font-sans antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0A0A0A;
+}
+::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #FF6B00;
+}
+
+* {
+  scrollbar-color: #333 #0A0A0A;
+  scrollbar-width: thin;
+}
+
+input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 font-bold text-white transition-all duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-surface2 border border-white/10 px-5 py-3 font-semibold text-white transition-all duration-150 hover:border-accent/50 hover:bg-surface2/70 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 font-semibold text-white/70 transition-all duration-150 hover:text-white hover:bg-white/5 active:scale-[0.97];
+  }
+  .card {
+    @apply rounded-2xl border border-white/10 bg-surface p-5 transition-all duration-150;
+  }
+  .card-hover {
+    @apply hover:border-accent/40 hover:shadow-lg hover:shadow-accent/5;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-surface2 px-4 py-3 text-white placeholder-white/30 outline-none transition-colors focus:border-accent;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-white/60;
+  }
+}
