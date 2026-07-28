@@ -180,6 +180,7 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
   const [estimatedWeight, setEstimatedWeight] = useState('');
   const [transcript, setTranscript] = useState('');
   const [recording, setRecording] = useState(false);
+  const [speechError, setSpeechError] = useState('');
   const [manualNotes, setManualNotes] = useState('');
   const [analysis, setAnalysis] = useState(null);
   const [saveToLibrary, setSaveToLibrary] = useState(false);
@@ -199,6 +200,7 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
       setEstimatedWeight(prefill?.estimatedWeight ? String(prefill.estimatedWeight) : '');
       setTranscript('');
       setRecording(false);
+      setSpeechError('');
       setManualNotes('');
       setAnalysis(
         prefill?.aiAnalysis ? { ...prefill.aiAnalysis, items: ensureItemAmounts(prefill.aiAnalysis.items) } : null
@@ -241,6 +243,14 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
     }
   };
 
+  const SPEECH_ERROR_MESSAGES = {
+    'no-speech': "Didn't catch any speech — tap record and start talking right away.",
+    'audio-capture': 'No microphone was found on this device.',
+    'not-allowed': 'Microphone access is blocked for this site — check your browser/phone permissions and try again.',
+    network: "Couldn't reach the speech recognition service — check your internet connection and try again.",
+    'service-not-allowed': 'Speech recognition isn’t available in this browser. Try Chrome, or type your note instead.',
+  };
+
   const toggleRecording = () => {
     if (!SpeechRecognitionAPI) return;
     if (recording) {
@@ -248,6 +258,7 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
       setRecording(false);
       return;
     }
+    setSpeechError('');
     const recognition = new SpeechRecognitionAPI();
     recognition.lang = 'en-US';
     recognition.interimResults = false;
@@ -257,7 +268,13 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
       setTranscript((prev) => (prev ? `${prev} ${text}` : text));
     };
     recognition.onend = () => setRecording(false);
-    recognition.onerror = () => setRecording(false);
+    recognition.onerror = (event) => {
+      setRecording(false);
+      if (event.error === 'aborted') return;
+      setSpeechError(
+        SPEECH_ERROR_MESSAGES[event.error] || `Speech recognition failed (${event.error}). Try typing your note instead.`
+      );
+    };
     recognitionRef.current = recognition;
     recognition.start();
     setRecording(true);
@@ -420,6 +437,7 @@ export default function AddMealModal({ isOpen, onClose, date, onSaved, prefill }
           ) : (
             <p className="text-sm text-white/40">Speech recognition isn't supported in this browser.</p>
           )}
+          {speechError && <p className="mt-2 text-sm text-red-400">{speechError}</p>}
           {transcript && (
             <textarea
               className="input mt-3 min-h-[60px]"
