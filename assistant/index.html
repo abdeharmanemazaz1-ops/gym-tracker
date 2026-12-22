@@ -1,0 +1,455 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rajol · Projets</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;background:#fafbf9;color:#1c302c;font:15px/1.5 system-ui}aside{width:234px;flex:none;background:#142f2b;color:white;min-height:100vh;padding:28px 17px}b.logo{font-size:26px;letter-spacing:-1px;margin-left:10px}i{display:inline-grid;place-items:center;background:#cced93;color:#18332a;width:33px;height:33px;border-radius:11px;font-style:normal;margin-right:8px}aside small{display:block;color:#a6bcb5;letter-spacing:2px;margin:42px 12px 12px}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #dae2dd;border-radius:10px;background:white;padding:10px 14px}button,select{cursor:pointer}button{font-weight:550;font-size:14px}button:hover{filter:brightness(.94)}aside button,nav button{background:transparent;border:0;text-align:left}aside button{width:100%;color:#d0dfda;overflow-wrap:anywhere}aside button.active,aside button:hover{background:#30524a;color:white}main{padding:34px 4%;flex:1;min-width:0}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}h1{font-size:32px;letter-spacing:-1px;margin:0;overflow-wrap:anywhere}nav{margin:22px 0 28px;border-bottom:1px solid #dfe6e2;gap:0}nav button{border-radius:0;color:#63716c}nav .active{color:#17624e;border-bottom:3px solid}strong{font-size:14px}small{color:#65756f}.primary{background:#19604f;color:white;border:0}#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}section{border-radius:16px;background:#eef1ef;padding:15px;min-height:50vh;--accent:#758580}section:nth-child(2){--accent:#bc7516;background:#f8f2e7}section:nth-child(3){--accent:#208268;background:#e8f3ec}section strong:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:var(--accent)}section .row button{padding:2px 9px;font-size:18px}article,.card{display:block;background:white;padding:16px;border:1px solid #172e2812;border-radius:13px;margin-top:14px;box-shadow:0 2px 4px #172e2807;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-weight:400}.card{width:100%}.card b{display:block;font-size:16px;margin:11px 0 6px}.card span{font-size:12px;background:#edf2f0;padding:4px 8px;border-radius:8px}.card em{float:right;font-style:normal;font-size:13px}progress{width:100%;height:9px;accent-color:var(--accent);display:block;margin-top:16px}.empty{margin:18px 0;width:100%;background:transparent;border:1px dashed #b6c4bd;color:#586b63;padding:22px 5px}dialog{border:none;border-radius:18px;width:min(450px,94%);padding:26px;color:inherit}dialog::backdrop{background:#102c2866}h2{margin:0}label{display:block;font-size:14px;margin:14px 0}input,textarea,label select{display:block;width:100%;margin-top:5px}textarea{resize:vertical;min-height:84px}#compose{margin-top:16px}#compose button{margin-top:8px}article small{display:block;margin-bottom:8px}article.user{background:#edf5ee}#error{color:#a32020}button:disabled{opacity:.55}
+@media(max-width:900px){aside{width:175px;padding:20px 10px}main{padding:22px 2%}section{padding:10px}#board{gap:8px}}
+@media(max-width:740px){body{display:block}aside{width:auto;min-height:0;padding:12px}aside small{display:none}#projects{display:flex;overflow:auto}aside button{width:auto;white-space:nowrap}main{padding:18px}#board{grid-template-columns:1fr}section{min-height:0}h1{font-size:25px}nav button{padding:10px}}
+:root{--rust:#b8430a;--display:"More Sugar","Chalkboard SE","Arial Rounded MT Bold",ui-rounded,system-ui}
+body{background:#fcf8f2;color:#372317;font-family:ui-rounded,"Avenir Next",system-ui}
+aside{background:#421f12;width:212px}aside small,aside button{color:#ffe0cb}aside button.active,aside button:hover{background:#a43b09;color:white}
+.logo,h1,h2,.person{font-family:var(--display)}i{background:#ff994c;color:#421f12}main{padding:24px 3%}
+.primary{background:var(--rust)}nav{margin:12px 0 16px;border-color:#eaded3}nav .active{color:var(--rust)}nav button,small{color:#796352}
+#board{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}
+.agent{background:white;border:1px solid #ecded1;border-radius:20px;padding:17px;box-shadow:0 4px 12px #69320b06}
+.person{font-size:21px;font-weight:bold;display:flex;align-items:center;gap:10px}
+.person i{background:#ffebda;color:#a93e09;font:700 17px system-ui;margin:0;border-radius:50%}
+.agent:nth-child(2) i{background:#eee9ff;color:#62499c}.agent:nth-child(3) i{background:#e3eefc;color:#375889}.agent:last-child i{background:#f8e6e9;color:#904455}
+.agent .row button{color:var(--rust);background:#fff5ec;border:0;padding:4px 10px;font-size:19px}
+.agent>small{display:block;margin:4px 0 15px}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.lanes section{min-height:121px;padding:9px;background:#f7f5f2;--accent:#91887d;border-radius:12px}
+.lanes section:nth-child(2){background:#fff1e4;--accent:#ce510a}.lanes section:last-child{background:#eef5ed;--accent:#55805b}
+.lanes strong{font-size:12px}.lanes strong:before{width:7px;height:7px;margin-right:5px}
+.empty{margin:10px 0 0;padding:14px 0;color:#786556;font-size:18px;border-color:#917b644d}
+.card{padding:9px;margin-top:9px}.card b{font-size:14px;margin:6px 0}.card span{background:#fff0df;color:#963605;padding:2px 4px}.card em{float:none;display:block;font-size:12px}progress{margin-top:5px}
+article.user{background:#ffebd9}dialog::backdrop{background:#35190866}
+@media(max-width:1120px){#board{grid-template-columns:1fr}}
+@media(max-width:740px){aside{width:auto}main{padding:14px}.agent{padding:10px}.lanes section{padding:5px}.lanes strong:before{display:none}.lanes{gap:4px}.lanes strong{font-size:11px}.card{padding:5px}}
+body{background:#f8f8f8;color:#121212}aside{background:#101010}aside button,aside small{color:white}aside button.active,aside button:hover,.primary{background:#c94400;color:white}i{background:#ff681b;color:black}
+:root{--rust:#c94400}small,nav button{color:#555}nav{border-color:#ddd}
+.agent,.summary{background:white;border:1px solid #e6e6e6;box-shadow:none;border-radius:16px;padding:18px}
+#board .person i,.agent .row button,.card span,article.user{background:#fff0e7;color:#b43b00}
+.lanes section:nth-child(n){background:#f6f6f6;--accent:#999}.lanes section:nth-child(2){background:#fff2ea;--accent:#e55504}.lanes section:last-child{--accent:#111}
+.dashboard{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
+.summary{min-width:0;margin-top:16px}.summary h2{font-size:21px}.summary h3{margin:22px 0 0;font-size:16px}
+.summary button{overflow-wrap:anywhere}.summary .line{display:block;width:100%;text-align:left;border:0;border-top:1px solid #eee;border-radius:0;padding:16px 0;margin-top:8px}
+.line b{font-size:17px}.line small{display:block;margin-top:6px}.line em{font-size:18px;font-style:normal;color:var(--rust)}
+.line progress{appearance:none;height:7px;border-radius:10px;overflow:hidden;background:#eee;accent-color:var(--rust);margin:10px 0}
+progress::-webkit-progress-bar{background:#eee}progress::-webkit-progress-value{background:#e55504}
+.summary article{white-space:normal;box-shadow:none}.summary article button{padding:6px 12px;margin:10px 6px 0 0}
+@media(max-width:850px){.dashboard{grid-template-columns:1fr;gap:0}}
+#remote{width:min(1150px,97vw);max-height:96vh;padding:16px}
+#remote img{width:100%;cursor:crosshair;margin-top:8px}
+#remote .row{justify-content:flex-start;gap:6px;margin:9px 0}
+#remote p{font-size:13px;margin:7px 0}
+#remote strong{overflow-wrap:anywhere}
+#remote button{padding:7px 11px}
+</style>
+<aside><b class="logo"><i>R</i>Rajol</b><small>PROJETS</small><div id="projects"></div></aside>
+<main><header><h1></h1><button class="primary" id="new">＋ Nouvelle tâche</button></header><nav></nav><div id="error" role="alert"></div><div id="view"></div>
+<form id="compose" hidden><textarea maxlength="3000" required></textarea><button class="primary"></button></form></main>
+<dialog><form id="edit"><h2></h2>
+<label>Projet<select id="target"></select></label><label>Tâche<textarea id="title" maxlength="3000" required></textarea></label>
+<label>Responsable<select id="agent"></select></label>
+<label>Prochaine action ou résultat<textarea id="plan" maxlength="3000"></textarea></label>
+<label>Avancement (%)<input type="number" min="0" max="100" required id="percent"></label>
+<div id="actions" class="row"></div><p><small id="hint"></small></p>
+<div class="row"><button type="button" id="cancel">Annuler</button><button class="primary">Enregistrer</button></div><div role="alert" id="warning"></div></form></dialog>
+<dialog id="remote"></dialog>
+<script>
+const $=s=>document.querySelector(s), agents=['Moi','Manager','Chercheur','Bosseur','Superviseur'], legacy={Hermes:'Manager',Codex:'Chercheur',Qwen:'Bosseur'}
+let metrics
+let project='Général',projects=[],items=[],mode='Synthèse',globalView=true,current,busy=false
+function el(parent,tag,text='',cls=''){
+ const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e
+}
+function btn(parent,text,click,cls=''){const e=el(parent,'button',text,cls);e.onclick=click;return e}
+for(const a of agents)el($('#agent'),'option',a)
+function effortChoice(parent){
+ const label=el(parent,'label','Effort de Qwen')
+ const select=el(label,'select')
+ select.className='effort'
+ for(const [key,text] of Object.entries({eco:'Économique · 90 s max',deep:'Approfondi · 4 min max',urgent:'Urgent · Priorités en premier · 2 min max'}))el(select,'option',text).value=key
+ select.oninput=e=>e.stopPropagation()
+ return select
+}
+const chatEffort=effortChoice($('#compose'))
+$('#compose').insertBefore(chatEffort.parentElement,$('#compose button'))
+async function run(action='read',body='',extra={}){
+ if(busy)return
+ busy=true
+ const error=$('dialog').open?$('#warning'):$('#error')
+ error.textContent=action==='codex'?'Recherche en cours…':['execute','hermes'].includes(action)?'Traitement local en cours…':''
+ $('#compose button').disabled=true
+ if(action==='chat')$('#compose button').textContent='Qwen réfléchit…'
+ try{
+ const overview=extra.overview??(action==='project'?false:globalView)
+ const res=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({effort:['chat','mission'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})})
+ const data=await res.json()
+ if(!res.ok){error.textContent=data.error||'Vérifie les champs et réessaie.';return}
+ error.textContent=''
+ if(action==='stats'){metrics=data;mode='Consommation';draw();return}
+ if(['file','method'].includes(action))alert('Enregistré dans le projet, onglet Fichiers.')
+ if(globalView!==overview||!overview&&project!==data.project){$('#compose textarea').value='';mode=overview?'Synthèse':'Discussion'}
+ globalView=overview
+ ;({project,projects,items}=data)
+ if(['chat','note','mission'].includes(action)){drafts.delete(project+':'+mode);$('#compose textarea').value=''}
+ $('dialog').close();draw()
+ if(action==='chat')chatEffort.value='eco'
+ if(['chat','mission','codex','resume'].includes(action))$('#compose').scrollIntoView({block:'end'})
+ }catch{error.textContent='Opération non confirmée. Vérifie la connexion et recharge la page.'}
+ finally{busy=false;$('#compose button').disabled=false;if(mode==='Discussion')$('#compose button').textContent='Envoyer'}
+}
+function edit(t={},value=0){
+ if(busy)return
+ $('#target').replaceChildren()
+ for(const p of projects)el($('#target'),'option',p)
+ $('#target').value=t.project||project
+ $('#target').disabled=!!t.id||!globalView
+ current=t.id;$('#warning').textContent='';$('h2').textContent=current?'Modifier la tâche':'Nouvelle tâche'
+ $('#title').value=t.body||'';$('#plan').value=t.plan||'';$('#agent').value=legacy[t.agent]||t.agent||'Moi'
+ $('#percent').value=t.progress??value
+ const controls=$('#actions');controls.replaceChildren()
+ const role=$('#agent').value
+ const action=(name,label)=>{
+ const control=btn(controls,label,()=>run(name,'',{project:t.project,id:t.id}))
+ control.type='button'
+ }
+ $('#hint').textContent='Enregistre tes modifications avant de lancer une action.'
+ if(t.kind==='task'&&role!=='Moi'){
+ if(role!=='Manager')effortChoice(controls)
+ action('execute',role==='Manager'?'Répartir le titre sans IA':'Préparer avec Qwen')
+ if(role!=='Manager'&&role!=='Superviseur')action('review','Demander une relecture')
+ if(t.plan&&role!=='Manager')action('archive','Valider et classer en note')
+ $('#hint').textContent='Qwen utilise les notes locales. Son brouillon remplace le champ résultat. Le classement termine la tâche.'
+ }else if(!t.id){
+ $('#hint').textContent='Pour répartir une mission, écris une étape par ligne (12 maximum).'
+ const dispatch=btn(controls,'Répartir avec le Manager',()=>{
+ if($('#title').value.trim()&&!$('#plan').value&&$('#percent').valueAsNumber===0)run('dispatch',$('#title').value,{project:$('#target').value})
+ else $('#warning').textContent='Utilise uniquement le titre et le projet pour répartir.'
+ })
+ dispatch.type='button'
+ }
+ if(role==='Manager'&&t.kind==='task'){
+ action('hermes','Proposer un plan avec Hermes')
+ if(t.plan){
+ const apply=btn(controls,'Valider et répartir le plan',()=>run('applyPlan',t.plan,{id:t.id,project:t.project}))
+ apply.type='button'
+ }
+ $('#hint').textContent='Hermes prépare un plan local. Relis les étapes avant de les répartir.'
+ }
+ if(role==='Chercheur'&&t.kind==='task'){
+ const research=btn(controls,'Recherche Codex…',()=>{
+ const brief=prompt('Seul ce texte sera transmis à OpenAI. Retire les données privées. La réponse remplacera le résultat de la carte.',t.body)?.trim()
+ if(brief&&brief.length<=3000&&confirm('Autoriser cet envoi à Codex et la recherche web ?\n\n'+brief))run('codex',brief,{project:t.project,id:t.id,approved:true})
+ })
+ research.type='button'
+ }
+ if(t.plan){
+ action('file','Copier dans Fichiers')
+ if(role==='Superviseur'){
+ const remember=btn(controls,'Retenir comme méthode',()=>{
+ if(confirm('Réutiliser cette remarque pour les futures tâches de ce projet ?'))run('method','',{id:t.id,project:t.project})
+ })
+ remember.type='button'
+ }
+ }
+ $('#edit').oninput=()=>{if(t.id)controls.replaceChildren()}
+ $('dialog').showModal()
+}
+$('#new').onclick=()=>edit()
+$('#cancel').onclick=()=>$('dialog').close()
+$('#edit').onsubmit=e=>{
+ e.preventDefault()
+ if(!$('#title').value.trim())return
+ run(current?'edit':'task',$('#title').value,{project:$("#target").value,id:current,progress:Number($('#percent').value),plan:$('#plan').value,agent:$('#agent').value})
+}
+$('#compose').onsubmit=e=>{e.preventDefault();const b=$('#compose textarea').value.trim();if(b)run(mode==='Notes'?'note':'chat',b)}
+function personal(parent,tasks,pending){
+ const box=el(parent,'div','','summary')
+ el(box,'h2',pending?'Mes prochaines actions':'Mes tâches')
+ if(!tasks.length)el(box,'p','Aucune tâche personnelle'+(pending?' en attente.':'.'))
+ for(const t of tasks){
+ const line=btn(box,'',()=>edit(t),'line')
+ el(line,'b',t.body)
+ el(line,'small',t.project+' · '+t.progress+' %'+(t.plan?' · '+t.plan:''))
+ }
+ const suggestions=items.filter(t=>t.kind==='suggestion')
+ if(suggestions.length)el(box,'h3','À confirmer · '+suggestions.length)
+ for(const t of suggestions){
+ const a=el(box,'article')
+ el(a,'small',t.project+' · '+t.plan);el(a,'div',t.body)
+ for(const [label,action] of [['Ajouter','accept'],['Écarter','ignore']])
+ btn(a,label,()=>run(action,'',{id:t.id,project:t.project}),action==='accept'?'primary':'')
+ }
+}
+function dashboard(v){
+ const tasks=items.filter(t=>['task','done'].includes(t.kind))
+ const grid=el(v,'div','','dashboard'),box=el(grid,'div','','summary')
+ el(box,'h2','Avancement des projets')
+ el(box,'small','Moyenne des étapes · Résultats à valider')
+ const groups=projects.map(p=>({p,rows:tasks.filter(t=>t.project===p)}))
+ const rank=g=>!g.rows.length?2:g.rows.every(t=>t.progress===100)?1:0
+ for(const {p,rows} of groups.sort((a,b)=>rank(a)-rank(b))){
+ const line=btn(box,'',()=>run('read','',{project:p,overview:false}),'line')
+ const head=el(line,'div','','row')
+ el(head,'b',p)
+ const waiting=rows.filter(t=>t.kind==='task'&&['access','human','approval','failed','ready'].includes(t.stage)).length
+ if(waiting)el(line,'small',waiting+' intervention(s) dans la discussion')
+ if(!rows.length){el(head,'small','À planifier');continue}
+ const pct=rows.reduce((sum,t)=>sum+t.progress,0)/rows.length
+ el(head,'em',Math.floor(pct)+' %')
+ const bar=el(line,'progress');bar.max=100;bar.value=pct
+ const active=rows.filter(t=>t.progress>0&&t.progress<100)
+ el(line,'small',rows.filter(t=>t.progress===100).length+' / '+rows.length+' terminées')
+ for(const t of active)el(line,'small',(legacy[t.agent]||t.agent)+' · '+t.body+' ('+t.progress+' %)')
+ }
+ personal(grid,tasks.filter(t=>t.agent==='Moi'&&t.progress<100),true)
+}
+
+function consumption(v){
+ const grid=el(v,'div','','dashboard')
+ const usage=el(grid,'div','','summary'),host=el(grid,'div','','summary')
+ el(usage,'h2','Activité sur 7 jours')
+ el(usage,'small','Temps de traitement écoulé, hors attente entre missions')
+ const rows=metrics.rows
+ for(const role of [...agents.slice(1),'Discussion']){
+ const own=rows.filter(r=>r.role===role)
+ const a=el(usage,'article');el(a,'b',role)
+ el(a,'small',own.map(r=>r.tool+' × '+r.calls+' · '+(r.ms/1000).toFixed(2)+' s · '+r.errors+' erreur(s)').join('\n')||'Aucune intervention')
+ }
+ el(host,'h2','Serveur · instantané')
+ const pct=x=>x==null?'indisponible':x+' %'
+ el(host,'p','CPU '+pct(metrics.cpu)+'   ·   RAM '+pct(metrics.ram))
+ btn(host,'Actualiser',()=>run('stats'))
+ const sum=(key,rs=rows)=>rs.reduce((n,r)=>n+r[key],0)
+ const local=rows.filter(r=>r.tool==='Qwen'),rules=rows.filter(r=>!['Qwen','Hermes','Codex'].includes(r.tool))
+ el(host,'h3','Qwen · '+sum('calls',local)+' appels')
+ el(host,'p',sum('tokens')+' jetons générés · '+sum('errors')+' échecs sur '+sum('calls')+' opérations')
+ el(host,'p',sum('calls',rules)+' opérations sans IA · '+rules.reduce((n,r)=>n+Math.max(0,r.calls-1),0)+' réutilisations de règles ou outils')
+ const external=rows.filter(r=>r.tool==='Codex')
+ el(host,'h3','Codex · 7 derniers jours')
+ el(host,'p',(sum('ms',external)/1000).toFixed(1)+' s · '+sum('errors',external)+' échec(s)')
+ for(const row of metrics.codex){
+ const line=el(host,'article')
+ el(line,'b',row.project+' · '+row.calls+' recherche(s) mesurée(s)')
+ el(line,'p',row.inputs.toLocaleString('fr')+' jetons reçus dont '+row.cached.toLocaleString('fr')+' en cache · '+row.outputs.toLocaleString('fr')+' générés')
+ }
+ if(!metrics.codex.length)el(host,'p','Aucun relevé de jetons disponible sur cette période.')
+ const quota=el(host,'a','Voir le quota de mon compte ChatGPT ↗')
+ quota.href='https://chatgpt.com/codex/settings/usage';quota.target='_blank';quota.rel='noopener noreferrer'
+ el(host,'p','Codex · '+sum('calls',rows.filter(r=>r.tool==='Codex'))+' tentative(s) · '+(metrics.connected?'Connecté':'Indisponible'))
+ el(host,'small','Qwen direct · 450 à 1 400 jetons selon le mode. Hermes · 110 s maximum par plan. La charge du serveur ne mesure pas les kWh.')
+}
+
+const stages={working:'En cours',queued:'En attente',failed:'À relancer',ready:'Résultat à valider',access:'Connexion nécessaire',human:'À toi de jouer',approval:'Autorisation Codex',finished:'Terminé'}
+function remoteBrowser(box,t,field){
+ const open=btn(box,'Navigateur du VPS',()=>{
+ const modal=$('#remote')
+ modal.replaceChildren()
+ const head=el(modal,'div','','row')
+ el(head,'b','Navigateur du VPS · '+project)
+ const leave=btn(head,'Masquer',()=>modal.close())
+ const url=el(modal,'input')
+ url.type='url';url.placeholder='https://…';url.autocomplete='off'
+ url.value=t.body.match(/https:\/\/[^\s<>"']+/i)?.[0]||''
+ const toolbar=el(modal,'div','','row')
+ const info=el(modal,'p','Une seule fenêtre sur le serveur. Ouvrir un site remplace la session active. Fermeture après 15 min sans interaction.')
+ const origin=el(modal,'strong')
+ const img=el(modal,'img')
+ img.alt='Page distante';img.hidden=true
+ const keys=el(modal,'div','','row')
+ const input=el(modal,'input')
+ input.type='password';input.autocomplete='new-password';input.placeholder='Clique sur le champ distant puis saisis ici et appuie sur Entrée pour insérer'
+ const controls=el(modal,'div','','row')
+ const privacy=el(modal,'p','Vérifie le domaine avant de saisir un secret. Le texte saisi passe par le VPS. Il ne rejoint pas la discussion. Seul un extrait relu et validé sera transmis à la mission.')
+ let token,working=false
+ async function send(op,extra={}){
+ if(working)return
+ working=true
+ info.textContent='Opération en cours…'
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'browser',project:t.project,id:t.id,browser:{op,url:url.value.trim(),token,...extra}})})
+ const data=await r.json()
+ if(!r.ok||data.error){info.textContent=data.error||'Navigateur indisponible.';return}
+ if(op==='read'){
+ info.textContent='Vérifie et modifie cet extrait avant de le reprendre dans la discussion.'
+ const preview=el(modal,'textarea');preview.value=data.excerpt
+ const accept=btn(modal,t.id?'Copier dans le champ de reprise':'Copier dans le brouillon',()=>{
+ field.value=preview.value.slice(0,2000);field.dataset.changed='1';field.dispatchEvent(new Event('input'))
+ modal.close();field.focus()
+ })
+ preview.focus();return
+ }
+ if(data.closed){
+ img.hidden=true;img.removeAttribute('src');origin.textContent='';token=null
+ info.textContent=op==='forget'?'Session enregistrée supprimée pour ce site.':'Fenêtre fermée.'
+ return
+ }
+ token=data.token;origin.textContent=data.site
+ img.src='data:image/jpeg;base64,'+data.image;img.hidden=false
+ info.textContent=(data.saved?'Copie de session enregistrée.':'Session temporaire.')+' Actualise après une redirection.'
+ }catch{info.textContent='Connexion interrompue. Clique sur Reprendre.'}
+ finally{working=false}
+ }
+ btn(toolbar,'Ouvrir',()=>send('open'),'primary')
+ btn(toolbar,'Reprendre',()=>send('attach'))
+ btn(toolbar,'Restaurer',()=>send('restore'))
+ btn(toolbar,'Oublier ce site',()=>{if(confirm('Supprimer la session sauvegardée pour cette adresse dans ce projet ?'))send('forget')})
+ img.onclick=e=>{
+ const rect=img.getBoundingClientRect()
+ send('click',{x:(e.clientX-rect.left)*1080/rect.width,y:(e.clientY-rect.top)*740/rect.height})
+ }
+ btn(keys,'Actualiser',()=>send('refresh'))
+ btn(keys,'Retour',()=>send('back'))
+ for(const [name,y] of [['↑',-1],['↓',1]])btn(keys,name,()=>send('scroll',{y}))
+ for(const [name,button] of [['Tab','Tab'],['Entrée','Enter'],['Effacer','Backspace']])btn(keys,name,()=>send('key',{button}))
+ function insert(){if(!working&&input.value){const text=input.value;input.value='';send('type',{text})}}
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();insert()}}
+ btn(controls,'Insérer',insert,'primary')
+ btn(controls,'Prévisualiser le texte',()=>send('read'))
+ btn(controls,'Mémoriser la session',()=>{if(confirm('Conserver sur le VPS les cookies et données de connexion du site initial pour ce projet ? Ils peuvent donner accès à ton compte.'))send('save')})
+ btn(controls,'Fermer sur le VPS',()=>send('close'))
+ modal.onclose=()=>{input.value='';img.removeAttribute('src');modal.replaceChildren()}
+ modal.showModal()
+ },'primary')
+}
+
+function interventions(v){
+ const pending=items.filter(t=>t.kind==='task'&&t.flow)
+ for(const t of pending){
+ if(t.stage==='queued')continue
+ const box=el(v,'article')
+ el(box,'small',t.agent+' · '+stages[t.stage])
+ el(box,'b',t.body)
+ const act=(label,action,body='')=>btn(box,label,()=>run(action,body,{id:t.id}))
+ if(t.stage==='approval'){
+ el(box,'p','Relis le texte envoyé à OpenAI. Retire les informations privées avant de confirmer.')
+ const field=el(box,'textarea');field.value=t.body;field.maxLength=3000
+ btn(box,'Autoriser la recherche',()=>{
+ const brief=field.value.trim()
+ if(brief&&confirm('Envoyer uniquement ce texte à Codex ?\n\n'+brief))run('codex',brief,{id:t.id,approved:true})
+ },'primary')
+ }else if(['access','human'].includes(t.stage)){
+ el(box,'p','Utilise le navigateur du VPS pour cette étape. Indique uniquement le résultat utile, jamais de code ni de mot de passe.')
+ const link=t.body.match(/https:\/\/[^\s<>"']+/i)
+ if(link)try{
+ const url=new URL(link[0])
+ if(!url.username&&!url.password&&url.protocol==='https:'){
+ const a=el(box,'a','Ouvrir '+url.hostname+' dans un autre onglet')
+ a.href=url.href;a.target='_blank';a.rel='noopener noreferrer'
+ }
+ }catch{}
+ const field=el(box,'textarea');field.placeholder='Résultat à transmettre (facultatif)';field.maxLength=2000
+ remoteBrowser(box,t,field)
+ btn(box,'Étape faite · reprendre',()=>run('resume',field.value,{id:t.id}),'primary')
+ }else if(t.stage==='ready')act('Valider le résultat','resume')
+ else if(t.stage==='failed')act('Réessayer','retry')
+ if(t.stage!=='working'&&t.stage!=='ready')act('Passer cette étape','skip')
+ }
+}
+const mission=btn($('#compose'),'Lancer la mission',()=>{
+ const text=$('#compose textarea').value.trim()
+ if(text)run('mission',text)
+})
+mission.type='button'
+const drafts=new Map()
+$('#compose textarea').oninput=e=>drafts.set(project+':'+mode,e.target.value)
+setInterval(async()=>{
+ if(busy||$('dialog[open]')||document.hidden||!['Discussion','Kanban','Synthèse'].includes(mode))return
+ if(!items.some(t=>t.kind==='task'&&t.flow&&['queued','working'].includes(t.stage)))return
+ const previous=items
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'read',project,overview:globalView})})
+ const data=await r.json()
+ if(previous!==items||busy||$('dialog[open]')||!r.ok||!['Discussion','Kanban','Synthèse'].includes(mode)||JSON.stringify(items)===JSON.stringify(data.items))return
+ if($('#view textarea:focus')||[...document.querySelectorAll('#view textarea')].some(x=>x.dataset.changed))return
+ items=data.items;draw()
+ }catch{}
+},4000)
+$('#view').addEventListener('input',e=>{e.target.dataset.changed='1'})
+
+function draw(){
+ $('h1').textContent=globalView?'Vue globale':project
+ const side=$('#projects'),nav=$('nav'),v=$('#view')
+ for(const e of [side,nav,v])e.replaceChildren()
+ btn(side,'Vue globale',()=>run('read','',{overview:true}),globalView?'active':'')
+ for(const p of projects)btn(side,p,()=>run('read','',{project:p,overview:false}),!globalView&&p===project?'active':'')
+ btn(side,'＋ Nouveau projet',()=>{if(busy)return;const n=prompt('Nom du projet (60 caractères maximum)')?.trim();if(n&&n.length<=60)run('project',n)})
+ for(const m of globalView?['Synthèse','Kanban','Consommation']:['Discussion','Kanban','Notes','Fichiers'])btn(nav,m,()=>{if(!busy&&mode!==m){if(m==='Consommation')return run('stats');mode=m;$('#compose textarea').value='';draw()}},m===mode?'active':'')
+ $('#compose').hidden=['Kanban','Synthèse','Consommation','Fichiers'].includes(mode)
+ if(mode==='Consommation'){consumption(v);return}
+ if(mode==='Fichiers'){
+ el(v,'small','Copies texte conservées dans la base privée du projet. Les originaux restent inchangés.')
+ for(const [kind,title] of [['file','Fichiers texte'],['method','Méthodes validées'],['trash','Corbeille']]){
+ const box=el(v,'div','','summary')
+ el(box,'h2',title)
+ const rows=items.filter(t=>t.kind===kind)
+ if(!rows.length)el(box,'small','Aucun élément')
+ for(const t of rows){
+ const a=el(box,'article')
+ el(a,'b',t.body);el(a,'p',t.plan)
+ const act=(action,b='')=>run(action,b,{id:t.id})
+ if(kind==='file'){
+ btn(a,'Renommer',()=>{const n=prompt('Nom (120 caractères maximum)',t.body)?.trim();if(n&&n.length<=120)act('rename',n)})
+ btn(a,'Corbeille',()=>act('trash'))
+ }else if(kind==='trash')btn(a,'Restaurer',()=>act('restore'))
+ else btn(a,'Oublier',()=>{if(confirm('Retirer cette méthode de la mémoire ?'))act('forget')})
+ btn(a,'Télécharger',()=>{
+ const x=document.createElement('a');x.href=URL.createObjectURL(new Blob([t.plan],{type:'text/plain;charset=utf-8'}))
+ x.download=t.body.replace(/[^a-zA-Z0-9éàè_-]/g,'_')+'.txt';x.click();setTimeout(()=>URL.revokeObjectURL(x.href),5000)
+ })
+ }
+ }
+ return
+ }
+ if(mode==='Synthèse'){dashboard(v);return}
+ if(mode!=='Kanban'){
+ const notes=mode==='Notes'
+ mission.hidden=notes
+ $('#compose textarea').value=drafts.get(project+':'+mode)||''
+ if(!notes&&!items.some(t=>t.kind==='user')){el(v,'h2','Quel est ton objectif ?');el(v,'p','Décris le résultat attendu, les contraintes et la date. Pour démarrer les agents, clique sur « Lancer la mission ».')}
+ chatEffort.parentElement.hidden=notes
+ $('#compose textarea').placeholder=notes?'Que faut-il retenir ?':'Écris à Rajol · Qwen local'
+ $('#compose button').textContent=notes?'Ajouter la note':'Envoyer'
+ for(const t of items.filter(t=>notes?t.kind==='note':['user','assistant'].includes(t.kind))){
+ const a=el(v,'article','',t.kind);el(a,'small',notes?'Note':t.kind==='user'?'Moi':'Rajol');a.append(t.body)
+ if(notes)btn(a,'Copier dans Fichiers',()=>run('file','',{id:t.id}))
+ if(notes)btn(a,'Retirer',()=>{if(confirm('Retirer cette note ?'))run('remove','',{id:t.id})}).style.display='block'
+ }
+ if(!notes){interventions(v);remoteBrowser(v,{id:0,body:'',project},$('#compose textarea'))}
+ return
+ }
+ const tasks=items.filter(t=>['task','done'].includes(t.kind))
+ const row=el(v,'div','','row')
+ el(row,'strong',tasks.filter(t=>t.progress===100).length+' / '+tasks.length+' tâches terminées')
+ el(row,'small','À la demande · Ouvre une carte pour agir')
+ const board=el(v,'div');board.id='board'
+ for(const [agent,role] of Object.entries({Manager:'Décomposer les missions et répartir les tâches',Chercheur:'Rechercher, comparer et citer les sources',Bosseur:'Préparer des brouillons et classer les résultats',Superviseur:'Relire, consigner les remarques et proposer des améliorations'})){
+ const own=tasks.filter(t=>(legacy[t.agent]||t.agent)===agent)
+ const panel=el(board,'div','','agent'),head=el(panel,'div','','row')
+ const title=el(head,'div','','person')
+ el(title,'i',agents.indexOf(agent));title.append(agent)
+ btn(head,'+',()=>edit({agent})).ariaLabel='Nouvelle tâche · '+agent
+ el(panel,'small',role)
+ const lanes=el(panel,'div','','lanes')
+ for(const [idx,name] of ['À faire','En cours','Terminé'].entries()){
+ const group=own.filter(t=>(t.progress===0?0:t.progress===100?2:1)===idx)
+ const col=el(lanes,'section')
+ el(col,'strong',name+' · '+group.length)
+ for(const t of group){
+ const c=btn(col,'',()=>edit(t),'card')
+ if(globalView)el(c,'span',t.project)
+ if(legacy[t.agent])el(c,'small',' · '+t.agent)
+ el(c,'b',t.body)
+ if(t.stage)el(c,'small',stages[t.stage]+' · ')
+ if(t.plan)el(c,'small',t.plan.slice(0,120))
+ el(c,'em',t.progress+' %')
+ const bar=el(c,'progress');bar.max=100;bar.value=t.progress
+ }
+ if(!group.length)btn(col,'＋',()=>edit({agent},[0,1,100][idx]),'empty').ariaLabel=agent+' · '+name
+ }
+ }
+ personal(v,tasks.filter(t=>t.agent==='Moi'),false)
+}
+run()
+</script></html>

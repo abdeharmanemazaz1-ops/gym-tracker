@@ -1,0 +1,100 @@
+services:
+  codex:
+    image: rajol-codex
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [research, outbound]
+    mem_limit: 768m
+    command: ["node","/codex.mjs"]
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+      - ./codex.mjs:/codex.mjs:ro
+      - ./codex-auth:/home/node/.codex
+  manager:
+    image: rajol-hermes
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    networks: [local]
+    mem_limit: 1200m
+    command: ["python","/manager.py"]
+    volumes:
+      - ./manager.py:/manager.py:ro
+  exitproxy:
+    image: rajol-browser
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [relay, internet]
+    mem_limit: 192m
+    command: ["node","/app/proxy.mjs"]
+    volumes:
+      - ./proxy.mjs:/app/proxy.mjs:ro
+  browser:
+    image: rajol-browser
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [control, relay]
+    tmpfs: ["/tmp:size=384m,mode=1777","/home/node:size=96m,uid=1000,gid=1000,mode=0700"]
+    shm_size: 256m
+    mem_limit: 1800m
+    pids_limit: 320
+    command: ["node","/app/browser.mjs"]
+    volumes:
+      - ./browser.mjs:/app/browser.mjs:ro
+      - ./browser-state:/vault
+      - ./browser-key:/run/session-key:ro
+  web:
+    networks: [default,local,research,control]
+    image: node:24-bookworm-slim
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      DB: /data/orbe.sqlite
+      BIND: 0.0.0.0
+      CHAT_URL: http://ollama:11434/api/chat
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - ./index.html:/app/index.html:ro
+      - ./data:/data
+    ports: ["127.0.0.1:8787:8787"]
+  ollama:
+    networks: [local]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "2m"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes: ["models:/root/.ollama"]
+    mem_limit: 8g
+volumes:
+  models:
+
+networks:
+  local:
+    internal: true
+  research:
+    internal: true
+  outbound: {}
+  control:
+    internal: true
+  relay:
+    internal: true
+  internet: {}

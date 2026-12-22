@@ -1,0 +1,4 @@
+FROM node:24-bookworm-slim
+RUN npm install -g @openai/codex@0.179.0
+USER node
+WORKDIR /tmp

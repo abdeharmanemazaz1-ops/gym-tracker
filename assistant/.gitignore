@@ -1,0 +1,15 @@
+*.sqlite*
+.env
+.env.*
+*.pem
+*.key
+*.log
+__pycache__/
+data/
+backups/
+browser-key
+browser-state/
+codex-auth/
+agents/
+*.db*
+*.session

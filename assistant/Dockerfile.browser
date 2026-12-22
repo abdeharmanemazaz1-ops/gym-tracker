@@ -1,0 +1,5 @@
+FROM node:24-bookworm-slim
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+WORKDIR /app
+RUN npm install playwright ipaddr.js && npx playwright install --with-deps firefox
+USER node
