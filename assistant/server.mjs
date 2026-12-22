@@ -287,6 +287,11 @@ createServer(async(req,res)=>{
   }catch{return send(503,{error:'Traitement interrompu. Le brouillon reste disponible.'})}
   finally{active.delete(id)}
  }
+ if(['mission','chat'].includes(a)&&/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit/i.test(b)&&/écri|ecri|ajout|ins[èe]r|coller|mets|transf[èe]r|copie/i.test(b)){
+ add.run(p,'user',b)
+ add.run(p,'assistant','Clique sur « Préparer dans Google Docs » sous ton message. Tu pourras modifier le texte proposé, placer le curseur et confirmer la saisie. Rien n’a encore été envoyé.')
+ a='read'
+ }
  if(a==='mission'&&b){
  if(b.split(/\n+/).length>8)return send(400,{error:'Regroupe ta mission en 8 lignes maximum.'})
  add.run(p,'user',b);launch(p,b,effort)

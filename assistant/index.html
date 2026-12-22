@@ -277,7 +277,7 @@ function consumption(v){
 
 const stages={skipped:'Ignorée',reviewed:'Relecture',working:'En cours',queued:'En attente',failed:'À relancer',ready:'Résultat à valider',access:'Connexion nécessaire',human:'À toi de jouer',approval:'Autorisation Codex',finished:'Terminé'}
 function remoteBrowser(box,t,field){
- const open=btn(box,'Navigateur du VPS',()=>{
+ const open=btn(box,t.docs?'Préparer dans Google Docs':'Navigateur du VPS',()=>{
  const modal=$('#remote')
  modal.replaceChildren()
  const head=el(modal,'div','','row')
@@ -322,6 +322,7 @@ function remoteBrowser(box,t,field){
  }
  token=data.token;origin.textContent=data.site
  img.src='data:image/jpeg;base64,'+data.image;img.hidden=false
+ if(op==='docs'){info.textContent='Saisie envoyée. Vérifie le texte et l’enregistrement dans Google Docs avant de fermer.';return}
  info.textContent=(data.saved?'Copie de session enregistrée.':'Session temporaire.')+' Actualise après une redirection.'
  }catch{info.textContent='Connexion interrompue. Clique sur Reprendre.'}
  finally{working=false}
@@ -344,6 +345,24 @@ function remoteBrowser(box,t,field){
  btn(controls,'Prévisualiser le texte',()=>send('read'))
  btn(controls,'Mémoriser la session',()=>{if(confirm('Conserver sur le VPS les cookies et données de connexion du site initial pour ce projet ? Ils peuvent donner accès à ton compte.'))send('save')})
  btn(controls,'Fermer sur le VPS',()=>send('close'))
+ if(t.docs){
+  const draft=el(modal,'textarea')
+  draft.value=t.draft;draft.rows=7;draft.maxLength=6000
+  draft.placeholder='Texte à insérer dans Google Docs'
+  el(modal,'small','Relis le texte, puis clique dans le document à l’endroit voulu. Une sélection active sera remplacée.')
+  const write=btn(modal,'Insérer dans Google Docs',async()=>{
+   if(working||!draft.value.trim())return
+   if(!token||origin.textContent!=='https://docs.google.com'){info.textContent='Ouvre le document et connecte-toi si nécessaire.';return}
+   if(!confirm('Envoyer ce texte à Google Docs à la position du curseur ? Vérifie que le bon document est affiché et qu’aucun texte à conserver n’est sélectionné.'))return
+   write.disabled=true
+   await send('docs',{text:draft.value,approved:true})
+   if(!info.textContent.startsWith('Saisie envoyée'))write.disabled=false
+  },'primary')
+  btn(modal,'Copier le texte',async()=>{try{await navigator.clipboard.writeText(draft.value);info.textContent='Texte copié.'}catch{draft.select()}})
+  const link=el(modal,'a','Ouvrir dans Google Docs sur le Mac')
+  link.href=t.body;link.target='_blank';link.rel='noopener noreferrer'
+  url.readOnly=true
+ }
  modal.onclose=()=>{input.value='';img.removeAttribute('src');modal.replaceChildren()}
  modal.showModal()
  },'primary')
@@ -462,6 +481,14 @@ function draw(){
  $('#compose button').textContent=notes?'Ajouter la note':'Envoyer'
  for(const t of items.filter(t=>notes?t.kind==='note':['user','assistant'].includes(t.kind))){
  const a=el(v,'article','',t.kind);el(a,'small',notes?'Note':t.kind==='user'?'Moi':'Rajol');a.append(t.body)
+ if(t.kind==='user'){
+  const links=t.body.match(/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit(?:\?[^\s<>"']*)?/gi)||[]
+  const last=items.filter(m=>m.id<t.id&&m.kind==='assistant').at(-1)
+  for(const href of new Set(links)){
+   const box=el(a,'div')
+   remoteBrowser(box,{project,id:0,body:href,docs:true,draft:last?.body||''},$('#compose textarea'))
+  }
+ }
  if(notes)btn(a,'Copier dans Fichiers',()=>run('file','',{id:t.id}))
  if(notes)btn(a,'Retirer',()=>{if(confirm('Retirer cette note ?'))run('remove','',{id:t.id})}).style.display='block'
  }

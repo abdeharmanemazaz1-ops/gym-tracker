@@ -26,7 +26,7 @@ function site(raw){
  if(u.protocol!=='https:'||u.port||u.username||u.password||!u.hostname.includes('.'))throw Error()
  return u
 }
-async function handle({op,project,id,url,token,x,y,text,button,expected,replace}){
+async function handle({op,approved,project,id,url,token,x,y,text,button,expected,replace}){
  const ref=JSON.stringify([project,id])
  if(op==='open'||op==='restore'||op==='forget'){
   const target=site(url)
@@ -53,6 +53,31 @@ async function handle({op,project,id,url,token,x,y,text,button,expected,replace}
   if(op==='close'){await close();return {closed:true}}
   if(['type','key','click','save','read'].includes(op)&&site(page.url()).origin!==expected)
    return {error:'Le domaine a changé. Actualise la page avant de continuer.'}
+  if(op==='docs'){
+   const docId=raw=>{
+    const u=site(raw)
+    if(u.origin!=='https://docs.google.com')return null
+    return u.pathname.match(/^\/document\/(?:u\/\d+\/)?d\/([\w-]+)\/edit\/?$/)?.[1]
+   }
+   const id=docId(url)
+   const correct=()=>id&&docId(page.url())===id&&expected==='https://docs.google.com'&&
+    (new URL(url).searchParams.get('tab')||'t.0')===(new URL(page.url()).searchParams.get('tab')||'t.0')
+   if(!correct()||approved!==true||typeof text!=='string'||!text.trim()||text.length>6000)
+    return {error:'Vérifie le document, son onglet et la longueur du brouillon (6 000 caractères maximum).'}
+   const focused=()=>page.evaluate(()=>{
+    const frame=document.activeElement
+    if(!frame?.matches('iframe.docs-texteventtarget-iframe'))return false
+    const doc=frame.contentDocument
+    return !!doc&&(doc.activeElement?.isContentEditable||doc.designMode==='on')
+   })
+   if(!await focused())return {error:'Clique dans le corps du document en mode modification, à l’endroit où écrire.'}
+   for(const chunk of text.replace(/\r\n?/g,'\n').split(/(\n)/)){
+    if(!chunk)continue
+    if(!correct()||!await focused())return {error:'La cible a changé. Vérifie le document avant de recommencer.'}
+    if(chunk==='\n')await page.keyboard.press('Enter')
+    else await page.keyboard.type(chunk)
+   }
+  }
   if(op==='type'){
    const safe=await page.evaluate(()=>{const e=document.activeElement;return e&&(e.isContentEditable||['INPUT','TEXTAREA'].includes(e.tagName))})
    if(!safe||site(page.url()).origin!==expected)return {error:'Clique sur un champ de la page principale, puis réessaie.'}
@@ -72,7 +97,7 @@ async function handle({op,project,id,url,token,x,y,text,button,expected,replace}
   else if(op==='key'&&['Enter','Tab','Backspace','Escape','ArrowDown','ArrowUp'].includes(button))await page.keyboard.press(button)
   else if(op==='scroll')await page.mouse.wheel(0,y>0?540:-540)
   else if(op==='back')await page.goBack({waitUntil:'domcontentloaded',timeout:15000})
-  else if(!['refresh','attach'].includes(op))throw Error()
+  else if(!['refresh','attach','docs'].includes(op))throw Error()
  }
  clearTimeout(timer);timer=setTimeout(()=>close(),15*60*1000)
  await new Promise(r=>setTimeout(r,450))
