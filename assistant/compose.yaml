@@ -64,12 +64,14 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=1m,mode=0700,uid=1000,gid=1000"]
     command: ["node", "/app/server.mjs"]
     environment:
       DB: /data/orbe.sqlite
       BIND: 0.0.0.0
       CHAT_URL: http://ollama:11434/api/chat
     volumes:
+      - ./issue-ticket.mjs:/app/issue-ticket.mjs:ro
       - ./server.mjs:/app/server.mjs:ro
       - ./index.html:/app/index.html:ro
       - ./data:/data

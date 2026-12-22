@@ -26,7 +26,7 @@ function site(raw){
  if(u.protocol!=='https:'||u.port||u.username||u.password||!u.hostname.includes('.'))throw Error()
  return u
 }
-async function handle({op,project,id,url,token,x,y,text,button}){
+async function handle({op,project,id,url,token,x,y,text,button,expected,replace}){
  const ref=JSON.stringify([project,id])
  if(op==='open'||op==='restore'||op==='forget'){
   const target=site(url)
@@ -37,6 +37,7 @@ async function handle({op,project,id,url,token,x,y,text,button}){
    return {closed:true}
   }
   if(op==='restore'&&!existsSync(file))return {error:'Aucune session enregistrée pour ce site dans ce projet.'}
+  if(page&&replace!==true)return {replace:true,error:'Fenêtre déjà ouverte.'}
   await close()
   scope=ref;sid=randomBytes(24).toString('hex');origin=target.origin;path=file
   browser=await firefox.launch({headless:true,proxy:{server:'http://exitproxy:3128'},firefoxUserPrefs:{'media.peerconnection.enabled':false,'signon.rememberSignons':false,'network.proxy.allow_hijacking_localhost':true}})
@@ -50,6 +51,12 @@ async function handle({op,project,id,url,token,x,y,text,button}){
  }else{
   if(!sid||scope!==ref||(op!=='attach'&&token!==sid)||!page)return {error:'Session expirée. Rouvre le navigateur.'}
   if(op==='close'){await close();return {closed:true}}
+  if(['type','key','click','save','read'].includes(op)&&site(page.url()).origin!==expected)
+   return {error:'Le domaine a changé. Actualise la page avant de continuer.'}
+  if(op==='type'){
+   const safe=await page.evaluate(()=>{const e=document.activeElement;return e&&(e.isContentEditable||['INPUT','TEXTAREA'].includes(e.tagName))})
+   if(!safe||site(page.url()).origin!==expected)return {error:'Clique sur un champ de la page principale, puis réessaie.'}
+  }
   if(op==='save'){
    if(site(page.url()).origin!==origin)return {error:'Reviens sur le site initial avant de mémoriser la session.'}
    const state=await context.storageState()

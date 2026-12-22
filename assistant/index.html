@@ -56,6 +56,31 @@ progress::-webkit-progress-bar{background:#eee}progress::-webkit-progress-value{
 <div class="row"><button type="button" id="cancel">Annuler</button><button class="primary">Enregistrer</button></div><div role="alert" id="warning"></div></form></dialog>
 <dialog id="remote"></dialog>
 <script>
+// rajol-login
+function lock(){
+ document.body.replaceChildren()
+ const main=el(document.body,'main')
+ el(main,'h1','Rajol · Accès verrouillé')
+ el(main,'p','Double-clique sur Rajol.command sur ton Mac pour ouvrir une session privée.')
+}
+async function api(payload){
+ const response=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify(payload)})
+ if(response.status===401){lock();throw Error('locked')}
+ return response
+}
+async function start(){
+ const ticket=new URLSearchParams(location.hash.slice(1)).get('login')
+ if(ticket){
+  history.replaceState(null,'','/')
+  await api({action:'login',ticket})
+ }
+ await run()
+}
+function eligible(t){return t.kind!=='skipped'&&t.id!==t.flow&&t.stage!=='reviewed'}
+function waitingForEarlier(t){
+ return t.flow&&items.some(r=>r.flow===t.flow&&r.id<t.id&&r.kind==='task')
+}
+
 const $=s=>document.querySelector(s), agents=['Moi','Manager','Chercheur','Bosseur','Superviseur'], legacy={Hermes:'Manager',Codex:'Chercheur',Qwen:'Bosseur'}
 let metrics
 let project='Général',projects=[],items=[],mode='Synthèse',globalView=true,current,busy=false
@@ -83,7 +108,7 @@ async function run(action='read',body='',extra={}){
  if(action==='chat')$('#compose button').textContent='Qwen réfléchit…'
  try{
  const overview=extra.overview??(action==='project'?false:globalView)
- const res=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({effort:['chat','mission'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})})
+ const res=await api({effort:['chat','mission'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})
  const data=await res.json()
  if(!res.ok){error.textContent=data.error||'Vérifie les champs et réessaie.';return}
  error.textContent=''
@@ -95,12 +120,19 @@ async function run(action='read',body='',extra={}){
  if(['chat','note','mission'].includes(action)){drafts.delete(project+':'+mode);$('#compose textarea').value=''}
  $('dialog').close();draw()
  if(action==='chat')chatEffort.value='eco'
- if(['chat','mission','codex','resume'].includes(action))$('#compose').scrollIntoView({block:'end'})
+ if(['chat','mission','codex','resume','inspect','revise'].includes(action))$('#compose').scrollIntoView({block:'end'})
  }catch{error.textContent='Opération non confirmée. Vérifie la connexion et recharge la page.'}
  finally{busy=false;$('#compose button').disabled=false;if(mode==='Discussion')$('#compose button').textContent='Envoyer'}
 }
 function edit(t={},value=0){
  if(busy)return
+ if(t.flow&&!(t.agent==='Superviseur'&&t.kind==='done')){
+  if(t.kind==='task'){mode='Discussion';run('read','',{project:t.project,overview:false})}
+  else alert(t.body+'\n\n'+(t.plan||''))
+  return
+ }
+ for(const e of ['#title','#plan','#agent','#percent'])$(e).disabled=!!t.flow||t.stage==='reviewed'
+ $('#edit .primary').hidden=!!t.flow||t.stage==='reviewed'
  $('#target').replaceChildren()
  for(const p of projects)el($('#target'),'option',p)
  $('#target').value=t.project||project
@@ -183,25 +215,27 @@ function personal(parent,tasks,pending){
  }
 }
 function dashboard(v){
- const tasks=items.filter(t=>['task','done'].includes(t.kind))
+ const tasks=items.filter(t=>['task','done'].includes(t.kind)&&eligible(t))
  const grid=el(v,'div','','dashboard'),box=el(grid,'div','','summary')
  el(box,'h2','Avancement des projets')
- el(box,'small','Moyenne des étapes · Résultats à valider')
+ el(box,'small','Étapes validées · Planification et étapes ignorées exclues')
  const groups=projects.map(p=>({p,rows:tasks.filter(t=>t.project===p)}))
  const rank=g=>!g.rows.length?2:g.rows.every(t=>t.progress===100)?1:0
  for(const {p,rows} of groups.sort((a,b)=>rank(a)-rank(b))){
  const line=btn(box,'',()=>run('read','',{project:p,overview:false}),'line')
  const head=el(line,'div','','row')
  el(head,'b',p)
- const waiting=rows.filter(t=>t.kind==='task'&&['access','human','approval','failed','ready'].includes(t.stage)).length
+ const skipped=items.filter(t=>t.project===p&&t.kind==='skipped').length
+ if(skipped)el(line,'small',skipped+' étape(s) ignorée(s)')
+ const waiting=rows.filter(t=>!waitingForEarlier(t)&&t.kind==='task'&&['access','human','approval','failed','ready'].includes(t.stage)).length
  if(waiting)el(line,'small',waiting+' intervention(s) dans la discussion')
- if(!rows.length){el(head,'small','À planifier');continue}
- const pct=rows.reduce((sum,t)=>sum+t.progress,0)/rows.length
+ if(!rows.length){el(head,'small',skipped?'Aucune étape retenue':'À planifier');continue}
+ const pct=100*rows.filter(t=>t.kind==='done').length/rows.length
  el(head,'em',Math.floor(pct)+' %')
  const bar=el(line,'progress');bar.max=100;bar.value=pct
- const active=rows.filter(t=>t.progress>0&&t.progress<100)
+ const active=rows.filter(t=>t.kind==='task'&&(t.progress>0||['working','ready'].includes(t.stage)))
  el(line,'small',rows.filter(t=>t.progress===100).length+' / '+rows.length+' terminées')
- for(const t of active)el(line,'small',(legacy[t.agent]||t.agent)+' · '+t.body+' ('+t.progress+' %)')
+ for(const t of active)el(line,'small',(legacy[t.agent]||t.agent)+' · '+t.body+' · '+(stages[t.stage]||t.progress+' %'))
  }
  personal(grid,tasks.filter(t=>t.agent==='Moi'&&t.progress<100),true)
 }
@@ -241,7 +275,7 @@ function consumption(v){
  el(host,'small','Qwen direct · 450 à 1 400 jetons selon le mode. Hermes · 110 s maximum par plan. La charge du serveur ne mesure pas les kWh.')
 }
 
-const stages={working:'En cours',queued:'En attente',failed:'À relancer',ready:'Résultat à valider',access:'Connexion nécessaire',human:'À toi de jouer',approval:'Autorisation Codex',finished:'Terminé'}
+const stages={skipped:'Ignorée',reviewed:'Relecture',working:'En cours',queued:'En attente',failed:'À relancer',ready:'Résultat à valider',access:'Connexion nécessaire',human:'À toi de jouer',approval:'Autorisation Codex',finished:'Terminé'}
 function remoteBrowser(box,t,field){
  const open=btn(box,'Navigateur du VPS',()=>{
  const modal=$('#remote')
@@ -268,8 +302,9 @@ function remoteBrowser(box,t,field){
  working=true
  info.textContent='Opération en cours…'
  try{
- const r=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'browser',project:t.project,id:t.id,browser:{op,url:url.value.trim(),token,...extra}})})
+ const r=await api({action:'browser',project:t.project,id:t.id,browser:{op,url:url.value.trim(),expected:origin.textContent,token,...extra}})
  const data=await r.json()
+ if(data.replace&&confirm('Une fenêtre est déjà ouverte sur le VPS. La fermer et perdre les modifications non enregistrées ?')){working=false;return send(op,{replace:true})}
  if(!r.ok||data.error){info.textContent=data.error||'Navigateur indisponible.';return}
  if(op==='read'){
  info.textContent='Vérifie et modifie cet extrait avant de le reprendre dans la discussion.'
@@ -317,7 +352,7 @@ function remoteBrowser(box,t,field){
 function interventions(v){
  const pending=items.filter(t=>t.kind==='task'&&t.flow)
  for(const t of pending){
- if(t.stage==='queued')continue
+ if(t.stage==='queued'||waitingForEarlier(t))continue
  const box=el(v,'article')
  el(box,'small',t.agent+' · '+stages[t.stage])
  el(box,'b',t.body)
@@ -342,9 +377,22 @@ function interventions(v){
  const field=el(box,'textarea');field.placeholder='Résultat à transmettre (facultatif)';field.maxLength=2000
  remoteBrowser(box,t,field)
  btn(box,'Étape faite · reprendre',()=>run('resume',field.value,{id:t.id}),'primary')
- }else if(t.stage==='ready')act('Valider le résultat','resume')
+ }else if(t.stage==='ready'){
+ el(box,'p',t.plan)
+ act('Valider le résultat','resume')
+ act('Faire relire','inspect')
+ const instructions=el(box,'textarea')
+ instructions.placeholder='Quelle correction souhaites-tu ?'
+ instructions.maxLength=800
+ btn(box,'Demander une correction',()=>{
+  if(instructions.value.trim())run('revise',instructions.value,{id:t.id})
+ })
+ }
  else if(t.stage==='failed')act('Réessayer','retry')
- if(t.stage!=='working'&&t.stage!=='ready')act('Passer cette étape','skip')
+ if(t.stage!=='working')btn(box,'Passer cette étape',()=>{
+  if(confirm('Ignorer cette étape et continuer sans son résultat ?'))run('skip','',{id:t.id})
+ })
+
  }
 }
 const mission=btn($('#compose'),'Lancer la mission',()=>{
@@ -356,10 +404,10 @@ const drafts=new Map()
 $('#compose textarea').oninput=e=>drafts.set(project+':'+mode,e.target.value)
 setInterval(async()=>{
  if(busy||$('dialog[open]')||document.hidden||!['Discussion','Kanban','Synthèse'].includes(mode))return
- if(!items.some(t=>t.kind==='task'&&t.flow&&['queued','working'].includes(t.stage)))return
+ if(!items.some(t=>t.kind==='task'&&t.flow&&!waitingForEarlier(t)&&['queued','working'].includes(t.stage)))return
  const previous=items
  try{
- const r=await fetch('/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'read',project,overview:globalView})})
+ const r=await api({action:'read',project,overview:globalView})
  const data=await r.json()
  if(previous!==items||busy||$('dialog[open]')||!r.ok||!['Discussion','Kanban','Synthèse'].includes(mode)||JSON.stringify(items)===JSON.stringify(data.items))return
  if($('#view textarea:focus')||[...document.querySelectorAll('#view textarea')].some(x=>x.dataset.changed))return
@@ -374,6 +422,7 @@ function draw(){
  for(const e of [side,nav,v])e.replaceChildren()
  btn(side,'Vue globale',()=>run('read','',{overview:true}),globalView?'active':'')
  for(const p of projects)btn(side,p,()=>run('read','',{project:p,overview:false}),!globalView&&p===project?'active':'')
+ btn(side,'Verrouiller',async()=>{if(confirm('Verrouiller Rajol sur ce navigateur ?')){await api({action:'logout'});location.reload()}})
  btn(side,'＋ Nouveau projet',()=>{if(busy)return;const n=prompt('Nom du projet (60 caractères maximum)')?.trim();if(n&&n.length<=60)run('project',n)})
  for(const m of globalView?['Synthèse','Kanban','Consommation']:['Discussion','Kanban','Notes','Fichiers'])btn(nav,m,()=>{if(!busy&&mode!==m){if(m==='Consommation')return run('stats');mode=m;$('#compose textarea').value='';draw()}},m===mode?'active':'')
  $('#compose').hidden=['Kanban','Synthèse','Consommation','Fichiers'].includes(mode)
@@ -421,7 +470,10 @@ function draw(){
  }
  const tasks=items.filter(t=>['task','done'].includes(t.kind))
  const row=el(v,'div','','row')
- el(row,'strong',tasks.filter(t=>t.progress===100).length+' / '+tasks.length+' tâches terminées')
+ const tracked=tasks.filter(eligible)
+ el(row,'strong',tracked.filter(t=>t.kind==='done').length+' / '+tracked.length+' étapes validées')
+ const skipped=items.filter(t=>t.kind==='skipped')
+ if(skipped.length){const d=el(v,'details');el(d,'summary','Étapes ignorées · '+skipped.length);for(const t of skipped)el(d,'p',t.project+' · '+t.body)}
  el(row,'small','À la demande · Ouvre une carte pour agir')
  const board=el(v,'div');board.id='board'
  for(const [agent,role] of Object.entries({Manager:'Décomposer les missions et répartir les tâches',Chercheur:'Rechercher, comparer et citer les sources',Bosseur:'Préparer des brouillons et classer les résultats',Superviseur:'Relire, consigner les remarques et proposer des améliorations'})){
@@ -433,7 +485,7 @@ function draw(){
  el(panel,'small',role)
  const lanes=el(panel,'div','','lanes')
  for(const [idx,name] of ['À faire','En cours','Terminé'].entries()){
- const group=own.filter(t=>(t.progress===0?0:t.progress===100?2:1)===idx)
+ const group=own.filter(t=>(t.kind==='done'?2:['ready','working'].includes(t.stage)||t.progress>0?1:0)===idx)
  const col=el(lanes,'section')
  el(col,'strong',name+' · '+group.length)
  for(const t of group){
@@ -441,8 +493,9 @@ function draw(){
  if(globalView)el(c,'span',t.project)
  if(legacy[t.agent])el(c,'small',' · '+t.agent)
  el(c,'b',t.body)
- if(t.stage)el(c,'small',stages[t.stage]+' · ')
+ if(t.stage)el(c,'small',waitingForEarlier(t)?'En attente de l’étape précédente':stages[t.stage])
  if(t.plan)el(c,'small',t.plan.slice(0,120))
+ if(t.flow||t.stage==='reviewed')continue
  el(c,'em',t.progress+' %')
  const bar=el(c,'progress');bar.max=100;bar.value=t.progress
  }
@@ -451,5 +504,5 @@ function draw(){
  }
  personal(v,tasks.filter(t=>t.agent==='Moi'),false)
 }
-run()
+start().catch(lock)
 </script></html>
