@@ -120,7 +120,7 @@ async function run(action='read',body='',extra={}){
  if(['chat','note','mission'].includes(action)){drafts.delete(project+':'+mode);$('#compose textarea').value=''}
  $('dialog').close();draw()
  if(action==='chat')chatEffort.value='eco'
- if(['chat','mission','codex','resume','inspect','revise'].includes(action))$('#compose').scrollIntoView({block:'end'})
+ if(['chat','mission','codex','resume','inspect','revise','docSearch'].includes(action))$('#compose').scrollIntoView({block:'end'})
  }catch{error.textContent='Opération non confirmée. Vérifie la connexion et recharge la page.'}
  finally{busy=false;$('#compose button').disabled=false;if(mode==='Discussion')$('#compose button').textContent='Envoyer'}
 }
@@ -379,8 +379,11 @@ function interventions(v){
  if(t.stage==='approval'){
  el(box,'p','Relis le texte envoyé à OpenAI. Retire les informations privées avant de confirmer.')
  const field=el(box,'textarea');field.value=t.body;field.maxLength=3000
+ const details=t.doc_request&&/du programme|ce programme|les deadlines? du/i.test(t.body)?el(box,'input'):null
+ if(details){details.placeholder='Nom du programme et rentrée visée';details.maxLength=250}
  btn(box,'Autoriser la recherche',()=>{
- const brief=field.value.trim()
+ if(details&&!details.value.trim()){details.focus();details.required=true;details.reportValidity();return}
+ const brief=field.value.trim()+(details?'\nProgramme et rentrée : '+details.value.trim():'')
  if(brief&&confirm('Envoyer uniquement ce texte à Codex ?\n\n'+brief))run('codex',brief,{id:t.id,approved:true})
  },'primary')
  }else if(['access','human'].includes(t.stage)){
@@ -398,6 +401,10 @@ function interventions(v){
  btn(box,'Étape faite · reprendre',()=>run('resume',field.value,{id:t.id}),'primary')
  }else if(t.stage==='ready'){
  el(box,'p',t.plan)
+ if(t.doc_request){
+ const source=items.find(r=>r.id===t.doc_request)
+ if(source)remoteBrowser(box,{project,id:0,body:source.body.match(/https:\/\/docs\.google\.com\/document\/[^\s<>"']+/i)[0],docs:true,draft:t.plan},$('#compose textarea'))
+ }
  act('Valider le résultat','resume')
  act('Faire relire','inspect')
  const instructions=el(box,'textarea')
@@ -486,7 +493,12 @@ function draw(){
   const last=items.filter(m=>m.id<t.id&&m.kind==='assistant').at(-1)
   for(const href of new Set(links)){
    const box=el(a,'div')
-   remoteBrowser(box,{project,id:0,body:href,docs:true,draft:last?.body||''},$('#compose textarea'))
+   if(t.docSearch){
+    const task=items.find(r=>r.doc_request===t.id)
+    if(!task)btn(box,'Relancer avec Codex',()=>run('docSearch','',{id:t.id}),'primary')
+    else if(task.plan&&['ready','finished'].includes(task.stage))remoteBrowser(box,{project,id:0,body:href,docs:true,draft:task.plan},$('#compose textarea'))
+    else el(box,'small',task.stage==='skipped'?'Recherche ignorée':'Recherche à autoriser en bas de la discussion')
+   }else remoteBrowser(box,{project,id:0,body:href,docs:true,draft:last?.body||''},$('#compose textarea'))
   }
  }
  if(notes)btn(a,'Copier dans Fichiers',()=>run('file','',{id:t.id}))

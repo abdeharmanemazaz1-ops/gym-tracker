@@ -81,5 +81,24 @@ await new Promise(r=>setTimeout(r,80))
 assert.equal((await dependent())[1].stage,'ready')
 const docs=await ask('HEC','chat','je veut que tu écrive ça sur ce google docs: https://docs.google.com/document/d/FAKE123/edit?tab=t.0')
 assert.match(docs.items.at(-1).body,/Préparer dans Google Docs/)
+const message='ok fait moi une recherche sur les deadline du programme et mes les sur ce google doc : https://docs.google.com/document/d/FAKE123/edit?hl=fr&tab=t.0'
+let sent=[]
+globalThis.fetch=(url,options)=>{
+ if(url.includes('codex:8000')){sent.push(options.body);return Promise.resolve(Response.json({answer:'Résultat fictif avec sources'}))}
+ return original(url,options)
+}
+const items=(await ask('Général','chat',message)).items
+const source=items.find(r=>r.body===message)
+assert.ok(source.docSearch)
+const search=items.find(t=>t.doc_request===source.id)
+assert.equal(search.stage,'approval')
+assert.doesNotMatch(search.body,/google|FAKE123/i)
+assert.equal((await ask('Général','docSearch','',source.id)).items.filter(t=>t.doc_request===source.id).length,1)
+const authorize=body=>original('http://127.0.0.1:18787/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'codex',id:search.id,approved:true,project:'Général',body})})
+assert.equal((await authorize(message)).status,400)
+assert.equal(sent.length,0)
+const done=await (await authorize(search.body+' Master fictif 2027')).json()
+assert.equal(done.items.find(t=>t.doc_request===source.id).plan,'Résultat fictif avec sources')
+assert.equal(sent.length,1)
 console.log('OK')
 process.exit()

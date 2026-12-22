@@ -13,10 +13,35 @@ if(!columns.some(c=>c.name==='agent'))db.exec(`BEGIN;
  ALTER TABLE items ADD COLUMN plan TEXT DEFAULT '';
  UPDATE items SET progress=100 WHERE kind='done';
  COMMIT;`)
+if(!columns.some(c=>c.name==='doc_request'))db.exec('ALTER TABLE items ADD COLUMN doc_request INTEGER')
+const docPattern=/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit(?:\?[^\s<>"']*)?/i
+function docIntent(text){
+ const link=text.match(docPattern)?.[0]
+ if(!link)return null
+ const request=text.replace(/https?:\/\/\S+/gi,'').trim()
+ const search=/recherch|cherch|trouv|vérifi|verifi|benchmark|renseign|collecte|actualis|documente/i.test(request)
+ return {link,request,search}
+}
+function prepareSearch(project,source){
+ const {request}=docIntent(source.body)
+ const clean=request.replace(/\s+(?:et\s+)?(?:me[st]s?|mettez|ajoute|insère|insere|écris|ecris|colle|copie|reporte|transfère)\b[^\n]*?(?:google\s*doc|ce document|ce doc|dans le doc).*$/i,'').replace(/\s*(?:sur|dans) (?:ce |le )?google docs?\s*:?$/i,'').trim()
+ const brief=('Recherche sur les sites officiels et cite les liens des sources. Distingue les dates confirmées de celles à vérifier.\n'+clean).slice(0,2700)
+ db.exec('BEGIN')
+ try{
+ const flow=job.run(project,'Rechercher puis préparer le texte pour Google Docs','Manager','finished',null).lastInsertRowid
+ db.prepare("UPDATE items SET flow=id,progress=100,kind='done' WHERE id=?").run(flow)
+ const step=job.run(project,brief,'Chercheur','approval',flow).lastInsertRowid
+ db.prepare("UPDATE items SET doc_request=? WHERE id=?").run(source.id,step)
+ add.run(project,'assistant','Je vais d’abord faire la recherche. Vérifie la demande ci-dessous et précise le programme et la rentrée si nécessaire. Le lien du document reste dans Rajol. Après la recherche, tu pourras relire le résultat avant de l’insérer.')
+ db.exec('COMMIT')
+ }catch(e){db.exec('ROLLBACK');throw e}
+}
+
 const projects=()=>db.prepare('SELECT name FROM projects ORDER BY rowid').all().map(r=>r.name)
 const draftPattern=/<\/?think>|^(?:okay|ok|alright|so|first)[,.:! ]+\s*(?:the user|i need to|let me)|^(?:the user (?:is asking|wants)|let me (?:think|check)|i need to (?:answer|respond)|l’utilisateur (?:demande|souhaite).{0,80}je dois répondre)/im
 const list=p=>db.prepare('SELECT * FROM items WHERE project=? ORDER BY id').all(p)
  .filter(r=>r.kind!=='assistant'||!draftPattern.test(r.body))
+ .map(r=>r.kind==='user'&&docIntent(r.body)?.search?{...r,docSearch:true}:r)
 const add=db.prepare('INSERT INTO items(project,kind,body) VALUES(?,?,?)')
 const suggest=db.prepare(`INSERT INTO items(project,kind,body,plan)
  SELECT ?,'suggestion',?,? WHERE NOT EXISTS(SELECT 1 FROM items WHERE project=? AND body=? AND kind IN ('task','done','suggestion','ignored'))`)
@@ -287,9 +312,16 @@ createServer(async(req,res)=>{
   }catch{return send(503,{error:'Traitement interrompu. Le brouillon reste disponible.'})}
   finally{active.delete(id)}
  }
- if(['mission','chat'].includes(a)&&/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit/i.test(b)&&/écri|ecri|ajout|ins[èe]r|coller|mets|transf[èe]r|copie/i.test(b)){
- add.run(p,'user',b)
- add.run(p,'assistant','Clique sur « Préparer dans Google Docs » sous ton message. Tu pourras modifier le texte proposé, placer le curseur et confirmer la saisie. Rien n’a encore été envoyé.')
+ if(a==='docSearch'){
+ const source=db.prepare("SELECT id,body FROM items WHERE id=? AND project=? AND kind='user'").get(id,p)
+ if(!source||!docIntent(source.body)?.search)return send(400,{})
+ if(!db.prepare("SELECT 1 FROM items WHERE project=? AND doc_request=?").get(p,id))prepareSearch(p,source)
+ a='read'
+ }
+ if(['mission','chat'].includes(a)&&docIntent(b)){
+ const source=add.run(p,'user',b)
+ if(docIntent(b).search)prepareSearch(p,{id:source.lastInsertRowid,body:b})
+ else add.run(p,'assistant','Clique sur « Préparer dans Google Docs » sous ton message. Tu pourras modifier le texte proposé, placer le curseur et confirmer la saisie. Rien n’a encore été envoyé.')
  a='read'
  }
  if(a==='mission'&&b){
@@ -327,6 +359,7 @@ createServer(async(req,res)=>{
  const external=a==='codex'
  const t=db.prepare("SELECT * FROM items WHERE project=? AND id=? AND kind='task'").get(p,id)
  if(!t||(external?!['Codex','Chercheur'].includes(t.agent)||!b||approved!==true:t.agent!=='Manager'))return send(403,{})
+ if(external&&t.doc_request&&/docs\.google\.com|drive\.google\.com/i.test(b))return send(400,{error:'Retire le lien privé avant la recherche.'})
  if(!external&&running)return send(409,{error:'Qwen est déjà occupé.'})
  if(!external)running=true
  active.add(id)
