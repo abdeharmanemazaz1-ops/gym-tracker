@@ -43,6 +43,7 @@ progress::-webkit-progress-bar{background:#eee}progress::-webkit-progress-value{
 #remote p{font-size:13px;margin:7px 0}
 #remote strong{overflow-wrap:anywhere}
 #remote button{padding:7px 11px}
+.pilot-link{display:block;color:inherit;text-decoration:underline;text-underline-offset:3px;padding:10px 12px;font-size:14px}
 </style>
 <aside><b class="logo"><i>R</i>Rajol</b><small>PROJETS</small><div id="projects"></div></aside>
 <main><header><h1></h1><button class="primary" id="new">＋ Nouvelle tâche</button></header><nav></nav><div id="error" role="alert"></div><div id="view"></div>
@@ -484,6 +485,11 @@ function draw(){
  for(const e of [side,nav,v])e.replaceChildren()
  btn(side,'Vue globale',()=>run('read','',{overview:true}),globalView?'active':'')
  for(const p of projects)btn(side,p,()=>run('read','',{project:p,overview:false}),!globalView&&p===project?'active':'')
+ const pilot=el(side,'a','Hermes · projet pilote','pilot-link')
+ pilot.href='http://127.0.0.1:8912/'
+ pilot.target='_blank'
+ pilot.rel='noopener noreferrer'
+ pilot.title='Ouvre d’abord le lanceur Hermes-pilote.command sur ton Mac.'
  btn(side,'Verrouiller',async()=>{if(confirm('Verrouiller Rajol sur ce navigateur ?')){await api({action:'logout'});location.reload()}})
  btn(side,'＋ Nouveau projet',()=>{if(busy)return;const n=prompt('Nom du projet (60 caractères maximum)')?.trim();if(n&&n.length<=60)run('project',n)})
  for(const m of globalView?['Synthèse','Kanban','Consommation']:['Discussion','Kanban','Notes','Fichiers'])btn(nav,m,()=>{if(!busy&&mode!==m){if(m==='Consommation')return run('stats');mode=m;$('#compose textarea').value='';draw()}},m===mode?'active':'')

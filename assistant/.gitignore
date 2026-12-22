@@ -13,3 +13,4 @@ codex-auth/
 agents/
 *.db*
 *.session
+hermes-pilot/state/

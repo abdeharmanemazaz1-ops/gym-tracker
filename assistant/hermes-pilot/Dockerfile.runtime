@@ -1,0 +1,10 @@
+ARG HERMES_RUNTIME=rajol-hermes
+FROM ${HERMES_RUNTIME}
+USER root
+RUN if ! getent passwd 1000 >/dev/null; then useradd --uid 1000 --home-dir /state --no-create-home --shell /bin/bash hermes; fi
+COPY dist-webapp/ /opt/hermes-webapp/
+ENV HOME=/state HERMES_HOME=/state HERMES_WEBAPP_DIST=/opt/hermes-webapp
+USER 1000:1000
+WORKDIR /state
+ENTRYPOINT ["python", "-m", "hermes_cli.main"]
+CMD ["gateway", "run", "--no-supervise"]

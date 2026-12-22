@@ -1,0 +1,7 @@
+FROM rajol-hermes
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium tigervnc-standalone-server xfce4-panel xfwm4 xfdesktop4 xfce4-settings \
+    xfce4-terminal dbus-x11 x11-xserver-utils x11-utils xauth fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+USER 1000:1000

@@ -1,0 +1,4 @@
+*
+!Dockerfile*
+!dist-webapp/
+!dist-webapp/**
