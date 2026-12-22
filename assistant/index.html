@@ -99,6 +99,37 @@ function effortChoice(parent){
 }
 const chatEffort=effortChoice($('#compose'))
 $('#compose').insertBefore(chatEffort.parentElement,$('#compose button'))
+async function publicResearch(t,brief){
+ if(!brief||busy)return
+ const notice=$('dialog').open?$('#warning'):$('#error')
+ notice.textContent='Préparation locale par Qwen… Aucun envoi externe.'
+ busy=true
+ let prepared
+ try{
+  const res=await api({action:'preparePublic',project:t.project,id:t.id,body:brief})
+  prepared=await res.json()
+  if(!res.ok){notice.textContent=prepared.error||'Demande bloquée localement.';alert(notice.textContent);return}
+  notice.textContent=''
+ }catch{notice.textContent='Préparation locale impossible. Aucun envoi.';return}
+ finally{busy=false}
+ const panel=el(document.body,'dialog')
+ el(panel,'h2','Vérifier la recherche publique')
+ el(panel,'p','Qwen propose cette question. Vérifie les noms, dates et informations sensibles avant tout envoi à OpenAI.')
+ el(panel,'article',prepared.text)
+ el(panel,'p','Codex pourra rechercher sur le Web. Aucun historique, fichier ou lien du projet n’est joint automatiquement.')
+ const choice=el(panel,'select')
+ el(choice,'option','Modèle habituel').value='default'
+ el(choice,'option','GPT-6 Luna · essai économique').value='gpt-6-luna'
+ const actions=el(panel,'div','','row')
+ btn(actions,'Annuler',()=>panel.close())
+ btn(actions,'Autoriser cet envoi',()=>{
+  panel.close()
+  run('codex',prepared.text,{project:t.project,id:t.id,approved:true,permit:prepared.permit,model:choice.value})
+ },'primary')
+ panel.onclose=()=>panel.remove()
+ panel.showModal()
+}
+
 async function run(action='read',body='',extra={}){
  if(busy)return
  busy=true
@@ -171,8 +202,8 @@ function edit(t={},value=0){
  }
  if(role==='Chercheur'&&t.kind==='task'){
  const research=btn(controls,'Recherche Codex…',()=>{
- const brief=prompt('Seul ce texte sera transmis à OpenAI. Retire les données privées. La réponse remplacera le résultat de la carte.',t.body)?.trim()
- if(brief&&brief.length<=3000&&confirm('Autoriser cet envoi à Codex et la recherche web ?\n\n'+brief))run('codex',brief,{project:t.project,id:t.id,approved:true})
+ const brief=prompt('Qwen préparera une question publique à vérifier. Retire les données privées. La réponse remplacera le résultat de la carte.',t.body)?.trim()
+ if(brief)publicResearch(t,brief)
  })
  research.type='button'
  }
@@ -377,14 +408,14 @@ function interventions(v){
  el(box,'b',t.body)
  const act=(label,action,body='')=>btn(box,label,()=>run(action,body,{id:t.id}))
  if(t.stage==='approval'){
- el(box,'p','Relis le texte envoyé à OpenAI. Retire les informations privées avant de confirmer.')
+ el(box,'p','Retire les données privées. Qwen reformulera la demande localement avant ta validation.')
  const field=el(box,'textarea');field.value=t.body;field.maxLength=3000
  const details=t.doc_request&&/du programme|ce programme|les deadlines? du/i.test(t.body)?el(box,'input'):null
  if(details){details.placeholder='Nom du programme et rentrée visée';details.maxLength=250}
- btn(box,'Autoriser la recherche',()=>{
+ btn(box,'Préparer avec Qwen',()=>{
  if(details&&!details.value.trim()){details.focus();details.required=true;details.reportValidity();return}
  const brief=field.value.trim()+(details?'\nProgramme et rentrée : '+details.value.trim():'')
- if(brief&&confirm('Envoyer uniquement ce texte à Codex ?\n\n'+brief))run('codex',brief,{id:t.id,approved:true})
+ if(brief)publicResearch(t,brief)
  },'primary')
  }else if(['access','human'].includes(t.stage)){
  el(box,'p','Utilise le navigateur du VPS pour cette étape. Indique uniquement le résultat utile, jamais de code ni de mot de passe.')

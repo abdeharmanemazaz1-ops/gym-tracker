@@ -15,6 +15,7 @@ createServer(async(req,res)=>{
  if(!/ChatGPT/i.test(login.stderr+login.stdout))return send(403,{})
  if(!brief)return send(200,{connected:true})
  const args=['--disable','shell_tool','--disable','unified_exec','-c','web_search="live"','exec','--json','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-rules','--output-last-message','/tmp/result','-']
+ if(req.headers['x-rajol-model']==='gpt-6-luna')args.unshift('--model','gpt-6-luna')
  const job=exec('codex',args,{timeout:210000,maxBuffer:2000000})
  job.child.stdin.end('Recherche publique en français. Cite les URL des sources et les incertitudes. Aucun fichier ni action externe. Réponse de 2200 caractères maximum.\n'+brief)
  const {stdout}=await job

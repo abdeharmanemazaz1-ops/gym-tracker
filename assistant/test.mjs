@@ -84,6 +84,7 @@ assert.match(docs.items.at(-1).body,/Préparer dans Google Docs/)
 const message='ok fait moi une recherche sur les deadline du programme et mes les sur ce google doc : https://docs.google.com/document/d/FAKE123/edit?hl=fr&tab=t.0'
 let sent=[]
 globalThis.fetch=(url,options)=>{
+ if(url.includes('11434'))return Promise.resolve(Response.json({message:{content:JSON.stringify({reponse:'Quelles sont les échéances publiques du Master fictif 2027 ?'})}}))
  if(url.includes('codex:8000')){sent.push(options.body);return Promise.resolve(Response.json({answer:'Résultat fictif avec sources'}))}
  return original(url,options)
 }
@@ -94,10 +95,18 @@ const search=items.find(t=>t.doc_request===source.id)
 assert.equal(search.stage,'approval')
 assert.doesNotMatch(search.body,/google|FAKE123/i)
 assert.equal((await ask('Général','docSearch','',source.id)).items.filter(t=>t.doc_request===source.id).length,1)
-const authorize=body=>original('http://127.0.0.1:18787/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'codex',id:search.id,approved:true,project:'Général',body})})
+const authorize=(body,permit)=>original('http://127.0.0.1:18787/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'codex',permit,id:search.id,approved:true,project:'Général',body})})
 assert.equal((await authorize(message)).status,400)
 assert.equal(sent.length,0)
-const done=await (await authorize(search.body+' Master fictif 2027')).json()
+assert.equal((await authorize('Texte direct')).status,403)
+assert.ok((await ask('Général','preparePublic','mon mail test@example.org',search.id)).error)
+const preview=await ask('Général','preparePublic',search.body+' Master fictif 2027',search.id)
+assert.ok(preview.permit)
+assert.equal((await authorize('Texte modifié',preview.permit)).status,403)
+assert.equal(sent.length,0)
+const done=await (await authorize(preview.text,preview.permit)).json()
+assert.deepEqual(sent,[preview.text])
+assert.equal((await authorize(preview.text,preview.permit)).status,409)
 assert.equal(done.items.find(t=>t.doc_request===source.id).plan,'Résultat fictif avec sources')
 assert.equal(sent.length,1)
 console.log('OK')
