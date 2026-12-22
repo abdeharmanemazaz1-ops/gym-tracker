@@ -110,7 +110,7 @@ http.createServer(async(req,res)=>{
  busy=true
  try{
   let body='';req.setEncoding('utf8')
-  for await(const part of req){body+=part;if(body.length>16000)throw Error()}
+  for await(const part of req){body+=part;if(body.length>48000)throw Error()}
   res.end(JSON.stringify(await handle(JSON.parse(body))))
  }catch{if(!timer)await close();res.end(JSON.stringify({error:'Action impossible. Vérifie le site HTTPS ou rouvre la session.'}))}
  finally{busy=false}

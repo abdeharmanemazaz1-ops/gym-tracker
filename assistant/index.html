@@ -139,7 +139,7 @@ async function run(action='read',body='',extra={}){
  if(action==='chat')$('#compose button').textContent='Qwen réfléchit…'
  try{
  const overview=extra.overview??(action==='project'?false:globalView)
- const res=await api({effort:['chat','mission'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})
+ const res=await api({effort:['chat','mission','launchProposal'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})
  const data=await res.json()
  if(!res.ok){error.textContent=data.error||'Vérifie les champs et réessaie.';return}
  error.textContent=''
@@ -226,7 +226,7 @@ $('#edit').onsubmit=e=>{
  if(!$('#title').value.trim())return
  run(current?'edit':'task',$('#title').value,{project:$("#target").value,id:current,progress:Number($('#percent').value),plan:$('#plan').value,agent:$('#agent').value})
 }
-$('#compose').onsubmit=e=>{e.preventDefault();const b=$('#compose textarea').value.trim();if(b)run(mode==='Notes'?'note':'chat',b)}
+$('#compose').onsubmit=e=>{e.preventDefault();const b=$('#compose textarea').value;if(b.trim())run(mode==='Notes'?'note':'chat',b)}
 function personal(parent,tasks,pending){
  const box=el(parent,'div','','summary')
  el(box,'h2',pending?'Mes prochaines actions':'Mes tâches')
@@ -335,6 +335,7 @@ function remoteBrowser(box,t,field){
  try{
  const r=await api({action:'browser',project:t.project,id:t.id,browser:{op,url:url.value.trim(),expected:origin.textContent,token,...extra}})
  const data=await r.json()
+ if(op==='prepareDocs'&&r.ok&&data.permit)return data.permit
  if(data.replace&&confirm('Une fenêtre est déjà ouverte sur le VPS. La fermer et perdre les modifications non enregistrées ?')){working=false;return send(op,{replace:true})}
  if(!r.ok||data.error){info.textContent=data.error||'Navigateur indisponible.';return}
  if(op==='read'){
@@ -381,13 +382,17 @@ function remoteBrowser(box,t,field){
   draft.value=t.draft;draft.rows=7;draft.maxLength=6000
   draft.placeholder='Texte à insérer dans Google Docs'
   el(modal,'small','Relis le texte, puis clique dans le document à l’endroit voulu. Une sélection active sera remplacée.')
-  const write=btn(modal,'Insérer dans Google Docs',async()=>{
+  const write=btn(modal,'Insérer tel quel dans Google Docs',async()=>{
    if(working||!draft.value.trim())return
    if(!token||origin.textContent!=='https://docs.google.com'){info.textContent='Ouvre le document et connecte-toi si nécessaire.';return}
-   if(!confirm('Envoyer ce texte à Google Docs à la position du curseur ? Vérifie que le bon document est affiché et qu’aucun texte à conserver n’est sélectionné.'))return
+   const text=draft.value
    write.disabled=true
-   await send('docs',{text:draft.value,approved:true})
-   if(!info.textContent.startsWith('Saisie envoyée'))write.disabled=false
+   draft.readOnly=true
+   const permit=await send('prepareDocs',{text})
+   if(permit&&confirm('Insérer ce texte tel quel dans Google Docs ? Aucun modèle ne le reformulera. Vérifie le document et la position du curseur.')){
+    await send('docs',{text,permit,approved:true})
+   }else if(permit){info.textContent='Envoi annulé.'}
+   if(!info.textContent.startsWith('Saisie envoyée')){write.disabled=false;draft.readOnly=false}
   },'primary')
   btn(modal,'Copier le texte',async()=>{try{await navigator.clipboard.writeText(draft.value);info.textContent='Texte copié.'}catch{draft.select()}})
   const link=el(modal,'a','Ouvrir dans Google Docs sur le Mac')
@@ -434,7 +439,7 @@ function interventions(v){
  el(box,'p',t.plan)
  if(t.doc_request){
  const source=items.find(r=>r.id===t.doc_request)
- if(source)remoteBrowser(box,{project,id:0,body:source.body.match(/https:\/\/docs\.google\.com\/document\/[^\s<>"']+/i)[0],docs:true,draft:t.plan},$('#compose textarea'))
+ if(source?.docLink)remoteBrowser(box,{project,id:0,body:source.docLink,docs:true,draft:t.plan},$('#compose textarea'))
  }
  act('Valider le résultat','resume')
  act('Faire relire','inspect')
@@ -453,8 +458,8 @@ function interventions(v){
  }
 }
 const mission=btn($('#compose'),'Lancer la mission',()=>{
- const text=$('#compose textarea').value.trim()
- if(text)run('mission',text)
+ const text=$('#compose textarea').value
+ if(text.trim())run('mission',text)
 })
 mission.type='button'
 const drafts=new Map()
@@ -520,7 +525,7 @@ function draw(){
  for(const t of items.filter(t=>notes?t.kind==='note':['user','assistant'].includes(t.kind))){
  const a=el(v,'article','',t.kind);el(a,'small',notes?'Note':t.kind==='user'?'Moi':'Rajol');a.append(t.body)
  if(t.kind==='user'){
-  const links=t.body.match(/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit(?:\?[^\s<>"']*)?/gi)||[]
+  const links=t.docLink?[t.docLink]:[]
   const last=items.filter(m=>m.id<t.id&&m.kind==='assistant').at(-1)
   for(const href of new Set(links)){
    const box=el(a,'div')
@@ -529,13 +534,22 @@ function draw(){
     if(!task)btn(box,'Relancer avec Codex',()=>run('docSearch','',{id:t.id}),'primary')
     else if(task.plan&&['ready','finished'].includes(task.stage))remoteBrowser(box,{project,id:0,body:href,docs:true,draft:task.plan},$('#compose textarea'))
     else el(box,'small',task.stage==='skipped'?'Recherche ignorée':'Recherche à autoriser en bas de la discussion')
-   }else remoteBrowser(box,{project,id:0,body:href,docs:true,draft:last?.body||''},$('#compose textarea'))
+   }else remoteBrowser(box,{project,id:0,body:href,docs:true,draft:t.docExact??last?.body??''},$('#compose textarea'))
   }
  }
  if(notes)btn(a,'Copier dans Fichiers',()=>run('file','',{id:t.id}))
  if(notes)btn(a,'Retirer',()=>{if(confirm('Retirer cette note ?'))run('remove','',{id:t.id})}).style.display='block'
  }
- if(!notes){interventions(v);remoteBrowser(v,{id:0,body:'',project},$('#compose textarea'))}
+ if(!notes){
+ for(const proposal of items.filter(t=>t.kind==='mission_proposal')){
+ const card=el(v,'article')
+ el(card,'b','Plan proposé par Hermes')
+ const steps=el(card,'ol')
+ for(const step of JSON.parse(proposal.plan))el(steps,'li',step)
+ btn(card,'Lancer ce plan',()=>run('launchProposal','',{id:proposal.id}),'primary')
+ btn(card,'Écarter',()=>run('dismissProposal','',{id:proposal.id}))
+ }
+ interventions(v);remoteBrowser(v,{id:0,body:'',project},$('#compose textarea'))}
  return
  }
  const tasks=items.filter(t=>['task','done'].includes(t.kind))

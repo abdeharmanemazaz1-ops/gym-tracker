@@ -109,5 +109,44 @@ assert.deepEqual(sent,[preview.text])
 assert.equal((await authorize(preview.text,preview.permit)).status,409)
 assert.equal(done.items.find(t=>t.doc_request===source.id).plan,'Résultat fictif avec sources')
 assert.equal(sent.length,1)
+let interpreted=0
+let forwarded
+globalThis.fetch=(url,options)=>{
+ if(url.includes('manager:8000/interpret')){
+  interpreted++
+  const {message}=JSON.parse(options.body)
+  return Promise.resolve(Response.json({answer:message.includes('du programme')
+   ?{intent:'clarify',question:'Quel programme et quelle rentrée ?'}
+   :{intent:'mission',steps:['Recherche web sur les dates publiques du programme HEC MiM 2027']}}))
+ }
+ if(url.includes('browser:8000')){forwarded=JSON.parse(options.body);return Promise.resolve(Response.json({ok:true}))}
+ return original(url,options)
+}
+const clarifying=(await ask('HEC','chat','Tu pourrais trouver les dates du programme stp ?')).items
+assert.equal(clarifying.at(-1).body,'Quel programme et quelle rentrée ?')
+const proposed=(await ask('HEC','chat','Tu pourrais rechercher les dates HEC MiM 2027 stp ?')).items
+const proposal=proposed.find(t=>t.kind==='mission_proposal')
+assert.ok(proposal)
+assert.ok(!proposed.some(t=>t.body.startsWith('Recherche web sur les dates publiques')))
+await ask('HEC','launchProposal','',proposal.id)
+await new Promise(r=>setTimeout(r,80))
+const launched=(await ask('HEC','read')).items
+assert.ok(!launched.some(t=>t.id===proposal.id))
+assert.equal(launched.find(t=>t.body.startsWith('Recherche web sur les dates publiques')).stage,'approval')
+assert.equal(interpreted,2)
+const url='https://docs.google.com/document/d/FAKE123/edit?tab=t.0'
+const exact='  Échéance : 2 mai !\n\nLa recherche est terminée.  '
+const literal=(await ask('HEC','chat','Insère ceci dans '+url+'\nTexte exact :\n'+exact)).items.at(-2)
+assert.equal(literal.docExact,exact)
+assert.equal(literal.docSearch,false)
+const control={url,token:'a'.repeat(48),text:exact}
+const browser=(op,extra={})=>original('http://127.0.0.1:18787/api',{method:'POST',headers:{'X-Assistant':'1'},body:JSON.stringify({action:'browser',id:0,project:'HEC',browser:{op,...control,...extra}})})
+assert.equal((await browser('docs',{approved:true})).status,403)
+const {permit}=await (await browser('prepareDocs')).json()
+assert.ok(permit)
+assert.equal((await browser('docs',{permit,approved:true,text:'autre texte'})).status,403)
+assert.equal((await browser('docs',{permit,approved:true})).status,200)
+assert.equal(forwarded.text,exact)
+assert.equal((await browser('docs',{permit,approved:true})).status,403)
 console.log('OK')
 process.exit()

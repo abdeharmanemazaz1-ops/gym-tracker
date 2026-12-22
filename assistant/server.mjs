@@ -16,11 +16,13 @@ if(!columns.some(c=>c.name==='agent'))db.exec(`BEGIN;
 if(!columns.some(c=>c.name==='doc_request'))db.exec('ALTER TABLE items ADD COLUMN doc_request INTEGER')
 const docPattern=/https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+\/edit(?:\?[^\s<>"']*)?/i
 function docIntent(text){
- const link=text.match(docPattern)?.[0]
+ const marker=/\r?\nTexte exact[ \t]*:[ \t]*\r?\n/i.exec(text)
+ const instruction=marker?text.slice(0,marker.index):text
+ const link=instruction.match(docPattern)?.[0]
  if(!link)return null
- const request=text.replace(/https?:\/\/\S+/gi,'').trim()
+ const request=instruction.replace(/https?:\/\/\S+/gi,'').trim()
  const search=/recherch|cherch|trouv|vérifi|verifi|benchmark|renseign|collecte|actualis|documente/i.test(request)
- return {link,request,search}
+ return {link,request,search:!marker&&search,exact:marker?text.slice(marker.index+marker[0].length):undefined}
 }
 function prepareSearch(project,source){
  const {request}=docIntent(source.body)
@@ -41,7 +43,10 @@ const projects=()=>db.prepare('SELECT name FROM projects ORDER BY rowid').all().
 const draftPattern=/<\/?think>|^(?:okay|ok|alright|so|first)[,.:! ]+\s*(?:the user|i need to|let me)|^(?:the user (?:is asking|wants)|let me (?:think|check)|i need to (?:answer|respond)|l’utilisateur (?:demande|souhaite).{0,80}je dois répondre)/im
 const list=p=>db.prepare('SELECT * FROM items WHERE project=? ORDER BY id').all(p)
  .filter(r=>r.kind!=='assistant'||!draftPattern.test(r.body))
- .map(r=>r.kind==='user'&&docIntent(r.body)?.search?{...r,docSearch:true}:r)
+ .map(row=>{
+  const docs=row.kind==='user'&&docIntent(row.body)
+  return docs?{...row,docSearch:docs.search,docExact:docs.exact,docLink:docs.link}:row
+ })
 const add=db.prepare('INSERT INTO items(project,kind,body) VALUES(?,?,?)')
 const suggest=db.prepare(`INSERT INTO items(project,kind,body,plan)
  SELECT ?,'suggestion',?,? WHERE NOT EXISTS(SELECT 1 FROM items WHERE project=? AND body=? AND kind IN ('task','done','suggestion','ignored'))`)
@@ -114,6 +119,8 @@ async function generate(role,messages,effort){
 // Les propositions restent en mémoire, liées à une session et une tâche.
 const previews=new Map()
 const sensitiveBrief=/https?:|www\.|@|(?:\d[ .()+-]*){7,}|[A-Za-z0-9_-]{28,}|mot de passe|password|identifiant|clé (?:api|privée)|api[_ -]?key|secret|bearer|iban|carte bancaire|numéro fiscal|sécurité sociale|adresse personnelle|né[e]? le|je m.appelle|mon nom|mon dossier|mon compte|mon cv|ma candidature|\p{Cf}|[\x00-\x08\x0b-\x1f]/iu
+const docsApprovals=new Map()
+const docsSignature=control=>JSON.stringify([control.url,control.token,control.text])
 const sessionRef=req=>createHash('sha256').update(req.headers.cookie||'').digest('hex')
 const taskRef=t=>JSON.stringify([t.project,t.id,t.body,t.agent,t.stage,t.plan])
 function cleanBrief(s){
@@ -171,14 +178,41 @@ UPDATE items SET stage='queued' WHERE stage='working' AND kind='task';`)
 db.exec("UPDATE items SET kind='skipped',stage='skipped',progress=0 WHERE stage='finished' AND plan='Étape ignorée' AND flow IS NOT NULL")
 const blocked=db.prepare("SELECT 1 FROM items WHERE flow=? AND id<? AND kind='task' LIMIT 1")
 const requestAccess=/connexion|connecter|identifiants?|mot de passe|se connecter|authentifi|code sms|double facteur|accéder à mon/i
-const missions=/^(?:mon objectif|objectif|mission|je veux que tu|j['’]aimerais que tu|lance |prépare[ -]|organise[ -]|recherche[ -]|fais[ -]|réalise[ -]|planifie[ -]|rédige[ -])/i
 const job=db.prepare("INSERT INTO items(project,body,agent,kind,stage,flow) VALUES(?,?,?,'task',?,?)")
 const state=db.prepare("UPDATE items SET stage=?,plan=?,progress=?,kind=? WHERE id=?")
-function launch(p,b,effort){
+function launch(p,b,effort,steps){
  const id=job.run(p,b,'Manager','queued',null).lastInsertRowid
- db.prepare('UPDATE items SET flow=id,effort=? WHERE id=?').run(effort,id)
+ db.prepare('UPDATE items SET flow=id,effort=?,plan=? WHERE id=?').run(effort,steps?.join('\n')||'',id)
  add.run(p,'assistant','Mission reçue. Je prépare les étapes dans le Kanban. Je te demanderai ici les accès ou validations nécessaires.')
  setImmediate(pump)
+}
+const possibleMission=/je veux que tu|mon objectif|mission|lance|planifi|réalis|écri|ecri|recherch|cherch|trouv|compar|benchmark|date limite|deadlines?|aide.moi|pourrais.tu|peux.tu|j['’]ai besoin|il faudrait|j['’]aimerais|fais.moi|fait.moi|prépar|rédig|organis/i
+async function interpretMessage(project,body,rows){
+ if(running||!possibleMission.test(body))return null
+ const started=Date.now()
+ running=true
+ let failed=1
+ try{
+  const history=rows.filter(row=>['user','assistant'].includes(row.kind)).slice(-4)
+   .map(row=>({role:row.kind,text:row.body.slice(0,320)}))
+  const response=await fetch('http://manager:8000/interpret',{
+   method:'POST',body:JSON.stringify({project,history,message:body}),signal:AbortSignal.timeout(48000)
+  })
+  if(!response.ok)return null
+  const {answer}=await response.json()
+  if(!answer||!['chat','clarify','mission'].includes(answer.intent))return null
+  if(answer.intent==='clarify'&&(typeof answer.question!=='string'||!answer.question.trim()||answer.question.length>350||draftPattern.test(answer.question)))return null
+  if(answer.intent==='mission'&&(!Array.isArray(answer.steps)||!answer.steps.length||answer.steps.length>5||
+    answer.steps.some(step=>typeof step!=='string'||!step.trim()||step.length>400||/[\r\n]/.test(step)||draftPattern.test(step))))return null
+  if(answer.intent==='mission'&&/(?:dates?|échéances?|deadlines?)\s+(?:limites?\s+)?(?:du|de ce) programme\b/i.test(body)&&
+     ![body,...history.filter(row=>row.role==='user').map(row=>row.text)].some(text=>/\b20\d{2}\b/.test(text))){
+   failed=0
+   return {intent:'clarify',question:'Quel programme et quelle rentrée veux-tu vérifier ?'}
+  }
+  failed=0
+  return answer
+ }catch{return null}
+ finally{running=false;record.run('Manager','Hermes',Date.now()-started,failed,0)}
 }
 function distribute(t,lines){
  const unique=[...new Set(lines.map(x=>x.trim()).filter(Boolean))]
@@ -211,8 +245,8 @@ async function pump(){
  try{
  state.run('working',t.plan,0,'task',t.id)
  if(t.agent==='Manager'){
- let lines=t.body.split(/\n+/).filter(Boolean)
- if(lines.length===1&&!complex.test(t.body)&&!requestAccess.test(t.body)&&!sensitive.test(t.body)){
+ let lines=(t.plan||t.body).split(/\n+/).filter(Boolean)
+ if(!t.plan&&lines.length===1&&!complex.test(t.body)&&!requestAccess.test(t.body)&&!sensitive.test(t.body)){
  running=true
  const start=Date.now()
  let failed=1
@@ -291,17 +325,40 @@ createServer(async(req,res)=>{
  if(req.method!=='POST'||req.url!='/api'||req.headers['x-assistant']!=='1'||(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host))return send(403,{})
  try{
  let raw='';req.setEncoding('utf8')
- for await(const part of req){raw+=part;if(raw.length>16000)return send(413,{})}
+ for await(const part of req){raw+=part;if(raw.length>48000)return send(413,{})}
  let {permit,model='default',ticket,browser:control,approved,effort='eco',overview,project:p,action:a,body:b='',id,agent='Moi',progress=0,plan=''}=JSON.parse(raw)
  if(!authenticate(req,res,send,a,ticket))return
  if(typeof effort!=='string'||!Object.hasOwn(budgets,effort)||!projects().includes(p)||typeof b!=='string'||b.length>3000)return send(400,{})
- b=b.trim()
+ if(!(['chat','mission'].includes(a)&&docIntent(b)?.exact!==undefined))b=b.trim()
  if(a==='browser'){
  if(id&&Number.isSafeInteger(id)){
  const task=db.prepare('SELECT flow FROM items WHERE project=? AND id=?').get(p,id)
  if(task?.flow&&blocked.get(task.flow,id))return send(409,{error:'Étape précédente en attente.'})
  }
  if(!control||typeof control!=='object'||!Number.isSafeInteger(id)||id!==0&&!db.prepare("SELECT id FROM items WHERE project=? AND id=? AND stage IN ('access','human') AND kind='task'").get(p,id))return send(403,{})
+ if(control.op==='prepareDocs'){
+  const target=control.url
+  if(typeof target!=='string'||docPattern.exec(target)?.[0]!==target||
+   typeof control.text!=='string'||!control.text.trim()||control.text.length>6000||
+   typeof control.token!=='string'||!/^[a-f0-9]{48}$/.test(control.token)){
+   return send(400,{error:'Ouvre le document et saisis un texte de 6 000 caractères maximum.'})
+  }
+  const now=Date.now()
+  const session=sessionRef(req)
+  for(const [key,value] of docsApprovals)if(value.expires<=now||value.session===session)docsApprovals.delete(key)
+  const permit=randomBytes(24).toString('hex')
+  docsApprovals.set(permit,{signature:docsSignature(control),session,project:p,id,expires:now+120000})
+  return send(200,{permit})
+ }
+ if(control.op==='docs'){
+  const entry=docsApprovals.get(control.permit)
+  if(!entry||entry.expires<=Date.now()||entry.session!==sessionRef(req)||entry.project!==p||entry.id!==id||
+   entry.signature!==docsSignature(control)||control.approved!==true){
+   return send(403,{error:'Confirme de nouveau le texte exact pour ce document.'})
+  }
+  docsApprovals.delete(control.permit)
+  delete control.permit
+ }
  const result=await fetch('http://browser:8000/control',{method:'POST',headers:{'X-Rajol':'1'},body:JSON.stringify({...control,project:p,id}),signal:AbortSignal.timeout(55000)})
  if(!result.ok)return send(503,{error:'Navigateur occupé.'})
  return send(200,await result.json())
@@ -350,6 +407,16 @@ createServer(async(req,res)=>{
  if(docIntent(b).search)prepareSearch(p,{id:source.lastInsertRowid,body:b})
  else add.run(p,'assistant','Clique sur « Préparer dans Google Docs » sous ton message. Tu pourras modifier le texte proposé, placer le curseur et confirmer la saisie. Rien n’a encore été envoyé.')
  a='read'
+ }
+ if(a==='launchProposal'||a==='dismissProposal'){
+ const proposal=db.prepare("SELECT id,body,plan FROM items WHERE project=? AND id=? AND kind='mission_proposal'").get(p,id)
+ if(!proposal)return send(404,{error:'Cette proposition a déjà été traitée.'})
+ db.exec('BEGIN')
+ try{
+  db.prepare("DELETE FROM items WHERE id=?").run(id)
+  if(a==='launchProposal')launch(p,proposal.body,effort,JSON.parse(proposal.plan))
+  db.exec('COMMIT')
+ }catch(error){db.exec('ROLLBACK');throw error}
  }
  if(a==='mission'&&b){
  if(b.split(/\n+/).length>8)return send(400,{error:'Regroupe ta mission en 8 lignes maximum.'})
@@ -421,7 +488,7 @@ createServer(async(req,res)=>{
  add.run(p,'assistant','Codex · '+t.body+'\n'+answer)
  setImmediate(pump)
  }
- db.prepare("UPDATE items SET plan=?,progress=CASE WHEN flow IS NULL THEN max(progress,75) ELSE 0 END WHERE project=? AND id=?").run(answer.slice(0,3000),p,id)
+ db.prepare("UPDATE items SET plan=?,progress=CASE WHEN flow IS NULL THEN max(progress,75) ELSE 0 END WHERE project=? AND id=?").run(answer.slice(0,t.doc_request?6000:3000),p,id)
  if(answer.length>3000)add.run(p,'note',answer)
  }else{
  const steps=answer.split('\n').map(s=>s.replace(/^\s*[-*#\d.) ]+/,'').trim()).filter(Boolean)
@@ -493,9 +560,7 @@ createServer(async(req,res)=>{
  }
  if(a==='done')db.prepare("UPDATE items SET kind='done',progress=100 WHERE project=? AND id=? AND kind='task'").run(p,id)
  if(a==='remove')db.prepare("DELETE FROM items WHERE project=? AND id=? AND kind='note'").run(p,id)
- if(a==='chat'&&b&&missions.test(b)&&!b.endsWith('?')&&b.split(/\n+/).length<=8){
- add.run(p,'user',b);launch(p,b,effort)
- }else if(a==='chat'&&b){
+ if(a==='chat'&&b){
  const rows=list(p),context=rows.filter(r=>['note','task'].includes(r.kind)).slice(-10).map(r=>r.body.slice(0,350)).join('\n')
  add.run(p,'user',b);mentions(p,b)
  let reply
@@ -505,7 +570,15 @@ createServer(async(req,res)=>{
  else if(p==='Général'&&/candidature/i.test(b)&&!/(HEC|ESSEC)/i.test(b))reply='Quelle candidature souhaites-tu reprendre ?'
  else if(/mes tâches/i.test(b))reply=rows.filter(r=>r.kind==='task').map(r=>'• '+r.agent+' · '+r.progress+' % — '+r.body).join('\n')||'Aucune tâche en attente.'
  if(reply)record.run('Discussion','Règles',Date.now()-directStart,0,0)
- else try{
+ else {
+ const intent=await interpretMessage(p,b,rows)
+ if(intent?.intent==='clarify')reply=intent.question.trim()
+ else if(intent?.intent==='mission'){
+ db.prepare("INSERT INTO items(project,kind,body,plan) VALUES(?,'mission_proposal',?,?)").run(p,b,JSON.stringify(intent.steps))
+ reply='Voici le plan que je te propose. Tu peux le lancer ou préciser ta demande ici.'
+ }
+ }
+ if(!reply)try{
  const messages=[{role:'system',content:'Tu es Rajol, un assistant personnel. Tutoie ton interlocuteur et réponds directement en français naturel. Pour une question simple, une ou deux phrases suffisent. Ne commente jamais tes consignes ou la façon dont tu prépares ta réponse. Tu ne peux effectuer aucune action. Si tu déduis une action concrète à faire personnellement par l’utilisateur, ajoute en fin de réponse une ligne ACTION: suivie de la tâche à l’infinitif. Sinon omets cette ligne. Projet '+p+'. Notes et tâches à titre informatif : '+context},...rows.filter(r=>['user','assistant'].includes(r.kind)).slice(-4).map(r=>({role:r.kind,content:r.body.slice(0,500)})),{role:'user',content:b}]
  reply=await generate('Discussion',messages,effort)
  const action=reply.match(/^ACTION:\s*(.+)$/mi)
