@@ -1,0 +1,18 @@
+services:
+  finder:
+    image: ${RAJOL_FILEBROWSER_IMAGE:-ghcr.io/gtsteffaniak/filebrowser:stable}
+    user: "1000:1000"
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: .finder-login.env
+    volumes:
+      - ../state/workspace/HEC:/projects/HEC
+      - ./data:/home/filebrowser/data
+      - ./config.yaml:/config/rajol.yaml:ro
+    environment:
+      FILEBROWSER_CONFIG: /config/rajol.yaml
+    ports:
+      - "127.0.0.1:8917:8080"

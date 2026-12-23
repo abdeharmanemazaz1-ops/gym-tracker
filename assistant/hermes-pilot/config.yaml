@@ -1,23 +1,38 @@
 model:
-  default: qwen3-vl:2b
+  default: qwen3-vl:2b-instruct
   provider: custom
   base_url: http://pilot-model:11434/v1
   api_key: local
   context_length: 65536
   ollama_num_ctx: 65536
 agent:
-  max_turns: 8
+  max_turns: 6
+  run_budget_seconds: 120
   reasoning_effort: none
-  max_tokens: 800
+  coding_context: "off"
+  disabled_toolsets: [terminal, cronjob, web, image, messaging, device, memory, browser, computer_use, moa, skills, project, catalog]
 webapp:
   enabled: true
   host: 0.0.0.0
   port: 9120
 platform_toolsets:
   cli: [file, todo, clarify, delegation, kanban]
-disabled_toolsets: [terminal, cronjob, web, image, messaging, device, memory, browser, computer_use, moa, skills]
+tools:
+  tool_search:
+    enabled: "on"
+    listing_max_tokens: 300
+    defer: [todo_list, delegate_task, write_file, patch, search_files, drive_preview, gui_tour, desktop_preview, annotate_preview, manage_catalog, show_tip, desktop_project, close_terminal, set_theme, read_terminal, read_window_below, focus_pane, react_to_message]
 browser:
   headed: true
   executable_path: /usr/bin/chromium
 bot_desktop:
   auto_start: false
+auxiliary:
+  title_generation:
+    model_upgrade_enabled: false
+kanban:
+  dispatch_interval_seconds: 10
+  max_spawn: 1
+  max_in_progress: 1
+  max_in_progress_per_profile: 1
+  review_dispatch: false

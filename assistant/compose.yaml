@@ -56,8 +56,23 @@ services:
       - ./browser.mjs:/app/browser.mjs:ro
       - ./browser-state:/vault
       - ./browser-key:/run/session-key:ro
+  deepseek:
+    image: node:24-bookworm-slim
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [deepseek-internal, deepseek-outbound]
+    mem_limit: 128m
+    command: ["node", "/app/deepseek.mjs"]
+    volumes:
+      - ./deepseek.mjs:/app/deepseek.mjs:ro
+      - ./deepseek-topics.mjs:/app/deepseek-topics.mjs:ro
+      - ./.deepseek:/secret:ro
+      - ./deepseek-usage:/data
   web:
-    networks: [default,local,research,control]
+    networks: [default,local,research,control,deepseek-internal]
     image: node:24-bookworm-slim
     user: "1000:1000"
     restart: unless-stopped
@@ -73,6 +88,7 @@ services:
     volumes:
       - ./issue-ticket.mjs:/app/issue-ticket.mjs:ro
       - ./server.mjs:/app/server.mjs:ro
+      - ./deepseek-topics.mjs:/app/deepseek-topics.mjs:ro
       - ./index.html:/app/index.html:ro
       - ./data:/data
     ports: ["127.0.0.1:8787:8787"]
@@ -100,3 +116,7 @@ networks:
   relay:
     internal: true
   internet: {}
+
+  deepseek-internal:
+    internal: true
+  deepseek-outbound: {}

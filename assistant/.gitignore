@@ -14,3 +14,10 @@ agents/
 *.db*
 *.session
 hermes-pilot/state/
+hermes-webui-lab/state/
+hermes-webui-lab/upstream/
+hermes-webui-lab/plugin-source/
+hermes-webui-lab/login
+.deepseek/
+deepseek-usage/
+client_secret*.json

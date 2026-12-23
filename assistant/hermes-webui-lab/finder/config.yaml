@@ -1,0 +1,9 @@
+http:
+  port: 8080
+server:
+  cacheDir: /home/filebrowser/data/cache
+  sources:
+    - path: /projects/HEC
+      name: HEC
+      config:
+        defaultEnabled: true

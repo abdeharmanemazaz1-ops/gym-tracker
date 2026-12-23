@@ -1,3 +1,4 @@
+import {publicTopics} from './deepseek-topics.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:http'
 import {randomBytes,createHash} from 'node:crypto'
@@ -99,7 +100,9 @@ const budgets={
  urgent:[900,120,'Commence par la décision ou la prochaine action, puis les risques et les vérifications prioritaires.']
 }
 async function generate(role,messages,effort){
- const [limit,seconds,guide]=budgets[effort]
+ const [limit,seconds,guide]=role==='Discussion'&&effort==='eco'
+  ?[180,25,'Réponds en 65 mots maximum.']
+  :budgets[effort]
  if(running)throw Error('busy')
  running=true
  const start=Date.now()
@@ -115,6 +118,19 @@ async function generate(role,messages,effort){
  failed=0
  return reply
  }finally{running=false;record.run(role,'Qwen',Date.now()-start,failed,tokens)}
+}
+async function generateDeepSeek(message){
+ const start=Date.now()
+ let failed=1,tokens=0
+ try{
+  const response=await fetch('http://deepseek:8000/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message}),signal:AbortSignal.timeout(25000)})
+  if(response.status===422)throw Error('private')
+  if(response.status===429)throw Error('budget')
+  const data=await response.json()
+  if(!response.ok||typeof data.answer!=='string'||!data.answer.trim())throw Error('unavailable')
+  failed=0
+  return data.answer.trim()
+ }finally{record.run('Discussion','DeepSeek',Date.now()-start,failed,tokens)}
 }
 // Les propositions restent en mémoire, liées à une session et une tâche.
 const previews=new Map()
@@ -326,9 +342,10 @@ createServer(async(req,res)=>{
  try{
  let raw='';req.setEncoding('utf8')
  for await(const part of req){raw+=part;if(raw.length>48000)return send(413,{})}
- let {permit,model='default',ticket,browser:control,approved,effort='eco',overview,project:p,action:a,body:b='',id,agent='Moi',progress=0,plan=''}=JSON.parse(raw)
+ let {permit,model='default',ticket,browser:control,approved,effort='eco',provider='deepseek',overview,project:p,action:a,body:b='',id,agent='Moi',progress=0,plan=''}=JSON.parse(raw)
  if(!authenticate(req,res,send,a,ticket))return
  if(typeof effort!=='string'||!Object.hasOwn(budgets,effort)||!projects().includes(p)||typeof b!=='string'||b.length>3000)return send(400,{})
+ if(!['deepseek','local'].includes(provider))return send(400,{})
  if(!(['chat','mission'].includes(a)&&docIntent(b)?.exact!==undefined))b=b.trim()
  if(a==='browser'){
  if(id&&Number.isSafeInteger(id)){
@@ -366,7 +383,8 @@ createServer(async(req,res)=>{
  if(a==='stats'){
  const connected=await fetch('http://codex:8000/research',{method:'POST',body:'',signal:AbortSignal.timeout(3000)}).then(r=>r.ok).catch(()=>false)
  const codex=db.prepare("SELECT project,count(*) calls,sum(inputs) inputs,sum(cached) cached,sum(outputs) outputs FROM codex_usage WHERE created>=datetime('now','-7 days') GROUP BY project").all()
- return send(200,{...await stats(),connected,codex})
+ const deepseek=await fetch('http://deepseek:8000/status',{signal:AbortSignal.timeout(1500)}).then(r=>r.ok?r.json():null).catch(()=>null)
+ return send(200,{...await stats(),connected,codex,deepseek})
  }
  if(id&&active.has(id))return send(409,{error:'Tâche déjà en cours.'})
  if(id!=null&&!Number.isSafeInteger(id))return send(400,{})
@@ -374,9 +392,9 @@ createServer(async(req,res)=>{
  if(linked){
   if(['edit','done','archive','execute','applyPlan','hermes','review'].includes(a))
    return send(409,{error:'Utilise la discussion pour valider cette étape.'})
-  if(['skip','resume','retry','codex','preparePublic','inspect','revise'].includes(a)){
+  if(['skip','resume','retry','codex','deepseek','prepareDeepSeek','preparePublic','inspect','revise'].includes(a)){
    if(linked.kind!=='task'||blocked.get(linked.flow,id))return send(409,{error:'Valide d’abord les étapes précédentes.'})
-   if(['codex','preparePublic'].includes(a)&&linked.stage!=='approval')return send(409,{error:'Cette recherche n’est pas en attente.'})
+   if(['codex','deepseek','prepareDeepSeek','preparePublic'].includes(a)&&linked.stage!=='approval')return send(409,{error:'Cette recherche n’est pas en attente.'})
   }
  }
  if(a==='inspect'||a==='revise'){
@@ -418,6 +436,18 @@ createServer(async(req,res)=>{
   db.exec('COMMIT')
  }catch(error){db.exec('ROLLBACK');throw error}
  }
+ if(a==='publicResearch'){
+ if(!b||b.length>1500)return send(400,{error:'Saisis une demande publique de 1 500 caractères maximum.'})
+ db.exec('BEGIN')
+ try{
+  add.run(p,'user',b)
+  const flow=job.run(p,'Préparer une recherche publique','Manager','finished',null).lastInsertRowid
+  db.prepare("UPDATE items SET flow=id,progress=100,kind='done' WHERE id=?").run(flow)
+  job.run(p,b,'Chercheur','approval',flow)
+  add.run(p,'assistant','Recherche prête à vérifier. Relis la demande et valide le texte public avant de lancer Codex.')
+  db.exec('COMMIT')
+ }catch(error){db.exec('ROLLBACK');throw error}
+ }
  if(a==='mission'&&b){
  if(b.split(/\n+/).length>8)return send(400,{error:'Regroupe ta mission en 8 lignes maximum.'})
  add.run(p,'user',b);launch(p,b,effort)
@@ -449,6 +479,16 @@ createServer(async(req,res)=>{
  const kinds=a==='trash'?['trash','file']:['file','trash']
  db.prepare('UPDATE items SET kind=? WHERE project=? AND id=? AND kind=?').run(kinds[0],p,id,kinds[1])
  }
+ if(a==='prepareDeepSeek'){
+ const task=db.prepare("SELECT * FROM items WHERE project=? AND id=? AND kind='task' AND agent IN ('Chercheur','Codex')").get(p,id)
+ if(!task||task.doc_request||!Object.hasOwn(publicTopics,b))return send(422,{error:'Choisis une question du catalogue public. Le texte libre reste dans Rajol.'})
+ const text=publicTopics[b]
+ const now=Date.now()
+ for(const [key,entry] of previews)if(entry.expires<=now||entry.id===task.id)previews.delete(key)
+ const permit=randomBytes(24).toString('hex')
+ previews.set(permit,{text,topic:b,id:task.id,ref:taskRef(task),session:sessionRef(req),expires:now+300000})
+ return send(200,{text,permit})
+ }
  if(a==='preparePublic'){
  const task=db.prepare("SELECT * FROM items WHERE project=? AND id=? AND kind='task' AND agent IN ('Chercheur','Codex')").get(p,id)
  if(!task||!b)return send(400,{})
@@ -460,15 +500,19 @@ createServer(async(req,res)=>{
  }catch{return send(503,{error:'Qwen est occupé ou indisponible. Aucun envoi externe.'})}
  finally{active.delete(id)}
  }
- if(a==='hermes'||a==='codex'){
- const external=a==='codex'
+ if(['hermes','codex','deepseek'].includes(a)){
+ const external=a!=='hermes'
+ const isDeepSeek=a==='deepseek'
+ const provider=isDeepSeek?'DeepSeek':'Codex'
+ let topic
  const t=db.prepare("SELECT * FROM items WHERE project=? AND id=? AND kind='task'").get(p,id)
  if(!t||(external?!['Codex','Chercheur'].includes(t.agent)||!b||approved!==true:t.agent!=='Manager'))return send(403,{})
  if(external&&t.doc_request&&/docs\.google\.com|drive\.google\.com/i.test(b))return send(400,{error:'Retire le lien privé avant la recherche.'})
  if(external){
  const entry=previews.get(permit)
- if(!entry||entry.text!==b||entry.expires<=Date.now()||entry.session!==sessionRef(req)||entry.ref!==taskRef(t)||!['default','gpt-6-luna'].includes(model))
+ if(!entry||entry.text!==b||entry.expires<=Date.now()||entry.session!==sessionRef(req)||entry.ref!==taskRef(t)||(isDeepSeek?!Object.hasOwn(publicTopics,entry.topic):entry.topic||!['default','gpt-6-luna'].includes(model)))
  return send(403,{error:'Nouvelle vérification locale nécessaire.'})
+ topic=entry.topic
  previews.delete(permit)
  }
  if(!external&&running)return send(409,{error:'Qwen est déjà occupé.'})
@@ -477,7 +521,10 @@ createServer(async(req,res)=>{
  const start=Date.now()
  let failed=1
  try{
- const response=await fetch(external?'http://codex:8000/research':'http://manager:8000/plan',{method:'POST',headers:external?{'X-Rajol-Model':model}:{},body:external?b:t.body,signal:AbortSignal.timeout(external?225000:120000)})
+ const response=isDeepSeek
+  ?await fetch('http://deepseek:8000/research/'+topic,{method:'POST',signal:AbortSignal.timeout(25000)})
+  :await fetch(external?'http://codex:8000/research':'http://manager:8000/plan',{method:'POST',headers:external?{'X-Rajol-Model':model}:{},body:external?b:t.body,signal:AbortSignal.timeout(external?225000:120000)})
+ if(isDeepSeek&&response.status===429)return send(429,{error:'Plafond mensuel DeepSeek atteint.'})
  if(!response.ok)throw Error()
  const {answer,usage}=await response.json()
  if(typeof answer!=='string'||!answer.trim()||draftPattern.test(answer)||answer.length>12000)throw Error()
@@ -485,7 +532,7 @@ createServer(async(req,res)=>{
  if(usage)db.prepare('INSERT INTO codex_usage(project,inputs,cached,outputs) VALUES(?,?,?,?)').run(p,usage.inputs,usage.cached,usage.outputs)
  if(t.flow){
  db.prepare("UPDATE items SET stage='ready' WHERE id=?").run(id)
- add.run(p,'assistant','Codex · '+t.body+'\n'+answer)
+ add.run(p,'assistant',provider+' · '+t.body+'\n'+answer)
  setImmediate(pump)
  }
  db.prepare("UPDATE items SET plan=?,progress=CASE WHEN flow IS NULL THEN max(progress,75) ELSE 0 END WHERE project=? AND id=?").run(answer.slice(0,t.doc_request?6000:3000),p,id)
@@ -496,8 +543,8 @@ createServer(async(req,res)=>{
  db.prepare("UPDATE items SET plan=?,progress=25 WHERE project=? AND id=?").run(steps.join('\n'),p,id)
  }
  failed=0
- }catch{return send(503,{error:external?'Recherche indisponible. Vérifie la connexion ChatGPT et le quota.':'Plan indisponible. Tu peux répartir tes propres étapes.'})}
- finally{active.delete(id);if(!external)running=false;record.run(external?'Chercheur':'Manager',external?'Codex':'Hermes',Date.now()-start,failed,0)}
+ }catch{return send(503,{error:isDeepSeek?'DeepSeek indisponible. La tâche est conservée.':external?'Recherche indisponible. Vérifie la connexion ChatGPT et le quota.':'Plan indisponible. Tu peux répartir tes propres étapes.'})}
+ finally{active.delete(id);if(!external)running=false;record.run(external?'Chercheur':'Manager',external?provider:'Hermes',Date.now()-start,failed,0)}
  }
  if(a==='applyPlan'){
  const t=db.prepare("SELECT * FROM items WHERE project=? AND id=? AND agent='Manager' AND kind='task'").get(p,id)
@@ -577,6 +624,11 @@ createServer(async(req,res)=>{
  db.prepare("INSERT INTO items(project,kind,body,plan) VALUES(?,'mission_proposal',?,?)").run(p,b,JSON.stringify(intent.steps))
  reply='Voici le plan que je te propose. Tu peux le lancer ou préciser ta demande ici.'
  }
+ }
+ if(!reply&&provider==='deepseek')try{
+  reply=await generateDeepSeek(b)
+ }catch(e){
+  reply=e.message==='private'?'Je n’ai rien envoyé à DeepSeek : le filtre local a repéré une donnée potentiellement privée. Retire-la ou choisis « Qwen local » pour ce message.':e.message==='budget'?'Le plafond mensuel DeepSeek est atteint. Aucun envoi effectué.':'DeepSeek est indisponible. Aucun envoi externe supplémentaire n’a été tenté.'
  }
  if(!reply)try{
  const messages=[{role:'system',content:'Tu es Rajol, un assistant personnel. Tutoie ton interlocuteur et réponds directement en français naturel. Pour une question simple, une ou deux phrases suffisent. Ne commente jamais tes consignes ou la façon dont tu prépares ta réponse. Tu ne peux effectuer aucune action. Si tu déduis une action concrète à faire personnellement par l’utilisateur, ajoute en fin de réponse une ligne ACTION: suivie de la tâche à l’infinitif. Sinon omets cette ligne. Projet '+p+'. Notes et tâches à titre informatif : '+context},...rows.filter(r=>['user','assistant'].includes(r.kind)).slice(-4).map(r=>({role:r.kind,content:r.body.slice(0,500)})),{role:'user',content:b}]

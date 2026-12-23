@@ -100,6 +100,12 @@ function effortChoice(parent){
 }
 const chatEffort=effortChoice($('#compose'))
 $('#compose').insertBefore(chatEffort.parentElement,$('#compose button'))
+const providerLabel=el($('#compose'),'label','Moteur de réponse')
+const chatProvider=el(providerLabel,'select')
+el(chatProvider,'option','DeepSeek · envoi externe du message courant').value='deepseek'
+el(chatProvider,'option','Qwen local · privé, qualité limitée').value='local'
+chatProvider.title='DeepSeek reçoit uniquement le message courant. Aucun historique, note, fichier ou mémoire de projet n’est joint.'
+const privacyHint=el($('#compose'),'small','Avec DeepSeek, seul le message courant est envoyé. N’y mets pas de mot de passe, clé, coordonnées ou contenu privé. Le filtre local bloque quelques formats reconnaissables, mais ne peut pas tout détecter.')
 async function publicResearch(t,brief){
  if(!brief||busy)return
  const notice=$('dialog').open?$('#warning'):$('#error')
@@ -131,16 +137,57 @@ async function publicResearch(t,brief){
  panel.showModal()
 }
 
+function deepSeekResearch(t){
+ if(busy)return
+ const panel=el(document.body,'dialog')
+ el(panel,'h2','DeepSeek · Questions publiques')
+ el(panel,'p','Choisis une question prédéfinie. Le texte de ta tâche, tes documents et ton historique restent dans Rajol.')
+ const choice=el(panel,'select')
+ for(const [id,label] of Object.entries({hec:'Candidature X–HEC Entrepreneurs',essec:'Candidature à un master ESSEC',compare:'Comparer des masters en entrepreneuriat',housing:'Comparer des logements étudiants'}))
+  el(choice,'option',label).value=id
+ const preview=el(panel,'p')
+ const actions=el(panel,'div','','row')
+ btn(actions,'Annuler',()=>panel.close())
+ const prepare=btn(actions,'Voir la question',async()=>{
+  prepare.disabled=true
+  choice.disabled=true
+  try{
+   const response=await api({action:'prepareDeepSeek',project:t.project,id:t.id,body:choice.value})
+   const data=await response.json()
+   if(!response.ok)throw Error(data.error)
+   preview.textContent=data.text
+   prepare.remove()
+   btn(actions,'Autoriser cet envoi',()=>{
+    panel.close()
+    run('deepseek',data.text,{project:t.project,id:t.id,approved:true,permit:data.permit})
+   },'primary')
+  }catch(error){
+   preview.textContent=error.message||'Préparation indisponible.'
+   choice.disabled=false
+   prepare.disabled=false
+  }
+ },'primary')
+ panel.onclose=()=>panel.remove()
+ panel.showModal()
+}
+
 async function run(action='read',body='',extra={}){
  if(busy)return
  busy=true
  const error=$('dialog').open?$('#warning'):$('#error')
- error.textContent=action==='codex'?'Recherche en cours…':['execute','hermes'].includes(action)?'Traitement local en cours…':''
+ error.textContent=['codex','deepseek'].includes(action)?'Traitement externe en cours…':['execute','hermes'].includes(action)?'Traitement local en cours…':''
  $('#compose button').disabled=true
- if(action==='chat')$('#compose button').textContent='Qwen réfléchit…'
+ let chatStatusTimer
+ if(action==='chat'){
+  $('#compose button').textContent='Envoyé…'
+  error.textContent=chatProvider.value==='deepseek'?'Envoi du message courant à DeepSeek…':'Rajol traite ton message en local…'
+  chatStatusTimer=setTimeout(()=>{
+   error.textContent=chatProvider.value==='deepseek'?'DeepSeek met plus de temps que prévu.':'Le traitement local prend plus de temps que prévu.'
+  },8000)
+ }
  try{
  const overview=extra.overview??(action==='project'?false:globalView)
- const res=await api({effort:['chat','mission','launchProposal'].includes(action)?chatEffort.value:$('#actions select')?.value,action,project,body,overview,...extra})
+ const res=await api({effort:['chat','mission','launchProposal'].includes(action)?chatEffort.value:$('#actions select')?.value,provider:chatProvider.value,action,project,body,overview,...extra})
  const data=await res.json()
  if(!res.ok){error.textContent=data.error||'Vérifie les champs et réessaie.';return}
  error.textContent=''
@@ -149,12 +196,12 @@ async function run(action='read',body='',extra={}){
  if(globalView!==overview||!overview&&project!==data.project){$('#compose textarea').value='';mode=overview?'Synthèse':'Discussion'}
  globalView=overview
  ;({project,projects,items}=data)
- if(['chat','note','mission'].includes(action)){drafts.delete(project+':'+mode);$('#compose textarea').value=''}
+ if(['chat','note','mission','publicResearch'].includes(action)){drafts.delete(project+':'+mode);$('#compose textarea').value=''}
  $('dialog').close();draw()
  if(action==='chat')chatEffort.value='eco'
  if(['chat','mission','codex','resume','inspect','revise','docSearch'].includes(action))$('#compose').scrollIntoView({block:'end'})
  }catch{error.textContent='Opération non confirmée. Vérifie la connexion et recharge la page.'}
- finally{busy=false;$('#compose button').disabled=false;if(mode==='Discussion')$('#compose button').textContent='Envoyer'}
+ finally{clearTimeout(chatStatusTimer);busy=false;$('#compose button').disabled=false;if(mode==='Discussion')$('#compose button').textContent='Envoyer'}
 }
 function edit(t={},value=0){
  if(busy)return
@@ -207,6 +254,8 @@ function edit(t={},value=0){
  if(brief)publicResearch(t,brief)
  })
  research.type='button'
+ const deepseek=btn(controls,'Questions publiques · DeepSeek',()=>deepSeekResearch(t))
+ deepseek.type='button'
  }
  if(t.plan){
  action('file','Copier dans Fichiers')
@@ -288,7 +337,7 @@ function consumption(v){
  el(host,'p','CPU '+pct(metrics.cpu)+'   ·   RAM '+pct(metrics.ram))
  btn(host,'Actualiser',()=>run('stats'))
  const sum=(key,rs=rows)=>rs.reduce((n,r)=>n+r[key],0)
- const local=rows.filter(r=>r.tool==='Qwen'),rules=rows.filter(r=>!['Qwen','Hermes','Codex'].includes(r.tool))
+ const local=rows.filter(r=>r.tool==='Qwen'),rules=rows.filter(r=>!['Qwen','Hermes','Codex','DeepSeek'].includes(r.tool))
  el(host,'h3','Qwen · '+sum('calls',local)+' appels')
  el(host,'p',sum('tokens')+' jetons générés · '+sum('errors')+' échecs sur '+sum('calls')+' opérations')
  el(host,'p',sum('calls',rules)+' opérations sans IA · '+rules.reduce((n,r)=>n+Math.max(0,r.calls-1),0)+' réutilisations de règles ou outils')
@@ -301,6 +350,9 @@ function consumption(v){
  el(line,'p',row.inputs.toLocaleString('fr')+' jetons reçus dont '+row.cached.toLocaleString('fr')+' en cache · '+row.outputs.toLocaleString('fr')+' générés')
  }
  if(!metrics.codex.length)el(host,'p','Aucun relevé de jetons disponible sur cette période.')
+ el(host,'h3','DeepSeek · mois UTC en cours')
+ const ds=metrics.deepseek
+ el(host,'p',ds?ds.calls+' appel(s) · '+(ds.micros/1e6).toFixed(4)+' $ estimés ou réservés sur '+(ds.budget/1e6)+' $':'Relevé DeepSeek indisponible.')
  const quota=el(host,'a','Voir le quota de mon compte ChatGPT ↗')
  quota.href='https://chatgpt.com/codex/settings/usage';quota.target='_blank';quota.rel='noopener noreferrer'
  el(host,'p','Codex · '+sum('calls',rows.filter(r=>r.tool==='Codex'))+' tentative(s) · '+(metrics.connected?'Connecté':'Indisponible'))
@@ -423,6 +475,7 @@ function interventions(v){
  const brief=field.value.trim()+(details?'\nProgramme et rentrée : '+details.value.trim():'')
  if(brief)publicResearch(t,brief)
  },'primary')
+ if(!t.doc_request)btn(box,'Questions publiques · DeepSeek',()=>deepSeekResearch(t))
  }else if(['access','human'].includes(t.stage)){
  el(box,'p','Utilise le navigateur du VPS pour cette étape. Indique uniquement le résultat utile, jamais de code ni de mot de passe.')
  const link=t.body.match(/https:\/\/[^\s<>"']+/i)
@@ -463,6 +516,13 @@ const mission=btn($('#compose'),'Lancer la mission',()=>{
  if(text.trim())run('mission',text)
 })
 mission.type='button'
+const researchButton=btn($('#compose'),'Recherche Codex',()=>{
+ const text=$('#compose textarea').value.trim()
+ if(text)run('publicResearch',text)
+ else $('#compose textarea').focus()
+})
+researchButton.type='button'
+
 const drafts=new Map()
 $('#compose textarea').oninput=e=>drafts.set(project+':'+mode,e.target.value)
 setInterval(async()=>{
@@ -523,10 +583,14 @@ function draw(){
  if(mode!=='Kanban'){
  const notes=mode==='Notes'
  mission.hidden=notes
+ researchButton.hidden=notes
  $('#compose textarea').value=drafts.get(project+':'+mode)||''
  if(!notes&&!items.some(t=>t.kind==='user')){el(v,'h2','Quel est ton objectif ?');el(v,'p','Décris le résultat attendu, les contraintes et la date. Pour démarrer les agents, clique sur « Lancer la mission ».')}
  chatEffort.parentElement.hidden=notes
- $('#compose textarea').placeholder=notes?'Que faut-il retenir ?':'Écris à Rajol · Qwen local'
+ chatProvider.parentElement.hidden=notes
+ privacyHint.hidden=notes
+ chatEffort.parentElement.hidden=notes||chatProvider.value==='deepseek'
+ $('#compose textarea').placeholder=notes?'Que faut-il retenir ?':'Écris à Rajol · DeepSeek par défaut'
  $('#compose button').textContent=notes?'Ajouter la note':'Envoyer'
  for(const t of items.filter(t=>notes?t.kind==='note':['user','assistant'].includes(t.kind))){
  const a=el(v,'article','',t.kind);el(a,'small',notes?'Note':t.kind==='user'?'Moi':'Rajol');a.append(t.body)

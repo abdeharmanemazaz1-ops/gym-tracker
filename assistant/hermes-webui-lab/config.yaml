@@ -1,0 +1,15 @@
+model:
+  default: deepseek-flash
+  provider: custom
+  base_url: http://deepseek:8000/v1
+  api_key: local
+  context_length: 65536
+  ollama_num_ctx: 65536
+agent:
+  max_turns: 3
+  run_budget_seconds: 45
+  reasoning_effort: none
+  coding_context: "off"
+  disabled_toolsets: [terminal, cronjob, web, messaging, browser, computer_use, delegation, skills]
+platform_toolsets:
+  cli: [kanban]
