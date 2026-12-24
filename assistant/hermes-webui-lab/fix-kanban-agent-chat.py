@@ -6,6 +6,8 @@ import sys
 root = Path(sys.argv[1])
 panels = root / "static/panels.js"
 source = panels.read_text()
+index = root / "static/index.html"
+index_source = index.read_text()
 
 draw_anchor = """  function draw() {
     const board = $('kanbanBoard');
@@ -22,7 +24,12 @@ draw_replacement = """  function draw() {
       end: previousInput.selectionEnd,
     } : null;
 """
-if draw_anchor in source:
+capture_block = draw_replacement[len(draw_anchor):]
+first_capture = source.find(capture_block)
+if first_capture >= 0:
+    tail = source[first_capture + len(capture_block):].replace(capture_block, "")
+    source = source[:first_capture + len(capture_block)] + tail
+if draw_anchor in source and capture_block not in source:
     source = source.replace(draw_anchor, draw_replacement, 1)
 
 form_anchor = """    board.innerHTML += '<section class="rajol-agent-chat" aria-label="Chat avec l’agent"><header><h3>Chat avec l’agent</h3><select data-rajol-chat-task aria-label="Tâche concernée"></select></header><div class="rajol-agent-chat-note" data-rajol-chat-note role="status"></div><div class="rajol-agent-chat-thread" data-rajol-chat-thread aria-live="polite"></div><div data-rajol-chat-approval></div><form data-rajol-chat-form><textarea data-rajol-chat-input rows="2" placeholder="Écris à l’agent…" aria-label="Message à l’agent"></textarea><button type="submit" class="btn primary" data-rajol-chat-send>Envoyer</button></form></section>';
@@ -137,9 +144,22 @@ if helper_anchor in source and "async function sendAgentChatMessage(form)" not i
 required = ["void sendAgentChatMessage(chatForm)", "async function sendAgentChatMessage(form)", "chatInput.value = draft.value"]
 if not all(token in source for token in required):
     raise SystemExit("Kanban chat patch did not match the active WebUI code; no files written")
+index_source = index_source.replace("&rajol=chatfix3", "&rajol=chatfix5")
+index_source = index_source.replace("&rajol=chatfix4", "&rajol=chatfix5")
+# The old WebUI shell can be retained by the browser's service worker even
+# after the server bundle is updated. Give the worker URL its own revision so
+# browsers fetch a new worker, which then claims clients and refreshes the shell.
+index_source = index_source.replace(
+    "serviceWorker.register('sw.js?v=__WEBUI_VERSION__')",
+    "serviceWorker.register('sw.js?v=__WEBUI_VERSION__&rajol=chatfix5')",
+)
 backup = root / "static/panels.js.before-chat-send-fix"
 if not backup.exists():
     shutil.copy2(panels, backup)
+index_backup = root / "static/index.html.before-chat-send-fix"
+if not index_backup.exists():
+    shutil.copy2(index, index_backup)
 panels.write_text(source)
-print(f"Patched {panels}")
-print(f"Backup {backup}")
+index.write_text(index_source)
+print(f"Patched {panels} and {index}")
+print(f"Backups {backup} and {index_backup}")
