@@ -1,5 +1,29 @@
 # Vérification de Rajol
 
+## Contrôle de suivi — 24 décembre 2026
+
+### Vérifications accessibles depuis le Mac
+
+- `node --check` passe pour `assistant/deepseek.mjs`, `assistant/hermes-webui-lab/kanban-agents.js` et `assistant/hermes-webui-lab/kanban-chat-results.js`.
+- La compilation en mémoire passe pour les scripts Python de `assistant/hermes-webui-lab`.
+- Le build Vite de l’application passe. Il signale un bundle JavaScript supérieur à 500 kB; cela concerne l’application sport et ne vérifie pas le service Hermes WebUI.
+- La fixture de l’installateur des modèles confirme la prise en charge des rôles Chercheur, Bosseur et Superviseur, ainsi que l’écriture du modèle Manager par le scope `main`.
+- L’interface de sélection de modèle dans le code versionné a été généralisée aux quatre rôles. Les profils spécialisés ne sont modifiables que s’ils sont configurés côté Hermes.
+- La branche `codex/rajol-supervision` et le dépôt GitHub configuré ont été confirmés dans le navigateur. GitHub s’y affiche déconnecté.
+
+### Blocages possibles identifiés
+
+1. **Production non joignable depuis cette session.** Les commandes SSH vers le VPS n’ont pas fourni de sortie; la tentative Git en ligne de commande a échoué sur la résolution de `github.com`. L’état actuel des conteneurs, du gateway, de Takeover, de X11, du DNS sortant et des workers n’est donc pas confirmé ici.
+2. **L’installation et les correctifs WebUI sont distincts du dépôt amont.** Le code Hermes WebUI est monté en lecture seule sur le VPS. Il faut relancer l’installateur dans le bon checkout et redémarrer les services pour que les actifs versionnés soient chargés; un ancien onglet peut aussi garder ses ressources en cache.
+3. **Sélecteur de modèles.** Seuls les modèles configurés pour le profil concerné doivent apparaître. Un rôle sans profil, sans fournisseur ou sans catalogue utilisable restera non sélectionnable tant que la configuration Hermes n’est pas complétée.
+4. **Retour tâche → chat.** La notification dépend du lien entre carte, session WebUI d’origine et profil notifier. Vérifier un seul travail de Chercheur de bout en bout après rétablissement du VPS, sans créer de chaîne de sous-tâches inutile.
+5. **Computer Use.** Toute action de navigateur dépend simultanément de l’instance persistante Chromium, de X11, de Takeover et du mécanisme d’approbation. La présence d’une tâche « en cours » ne prouve pas qu’un clic a été accepté.
+6. **Publication.** Aucun déploiement VPS ni push GitHub n’est confirmé par le contrôle local; tenter de pousser seulement après que le commit est créé, puis relire le commit sur la branche distante.
+
+### Résultats de ce contrôle
+
+Les vérifications locales ci-dessus ont réussi. Aucune requête payante DeepSeek, écriture Google Docs, mutation de base de production, redémarrage du VPS ou action de navigateur n’a été lancée durant ce contrôle. La section historique ci-dessous reflète le contrôle du 22 décembre et ne doit pas être interprétée comme une mesure de disponibilité actuelle.
+
 Contrôle du 22 décembre 2026 selon l’horloge du VPS. Aucune modification du code déployé. Les essais de missions ont utilisé des bases temporaires.
 
 ## Verdict

@@ -1,0 +1,43 @@
+/* Rajol agent overview */
+#kanbanBoard.rajol-agent-mode { display:block; min-width:0; }
+.rajol-agent-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.rajol-agent-column { min-width:0; padding:10px; border:1px solid var(--border); border-radius:12px; }
+.rajol-agent-tile { display:grid; gap:9px; width:100%; min-width:0; padding:15px; margin-bottom:8px;
+  color:inherit; background:var(--surface); border:1px solid var(--border); border-radius:10px;
+  text-align:left; overflow-wrap:anywhere; cursor:pointer; }
+.rajol-agent-tile strong { font-size:17px; }
+.rajol-agent-tile span { color:var(--muted); font-size:12px; }
+.rajol-activity { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:var(--muted); }
+.rajol-activity.is-working { background:#ed803e; animation:rajol-agent-pulse 1.8s ease-in-out infinite; }
+.rajol-activity.is-queued { background:#ed803e; opacity:.72; }
+@keyframes rajol-agent-pulse { 50% { opacity:.35; } }
+.rajol-agent-sidebar #kanbanList, .rajol-agent-sidebar #kanbanSummary { display:none; }
+@media (max-width:900px) { .rajol-agent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (prefers-reduced-motion:reduce) { .rajol-activity.is-working { animation:none; } }
+
+/* Rajol per-agent model picker */
+#rajolModelPicker {
+  position:fixed; inset:0; margin:auto; box-sizing:border-box;
+  width:min(440px,calc(100% - 32px)); max-height:calc(100% - 32px);
+  padding:22px; border:1px solid #44445f; border-radius:14px;
+  background:#19192b; color:#f4eedc; color-scheme:dark;
+  box-shadow:0 20px 56px #0009;
+}
+#rajolModelPicker::backdrop { background:#080812aa; }
+#rajolModelPicker form, #rajolModelPicker label { display:grid; gap:9px; }
+#rajolModelPicker form { gap:16px; }
+#rajolModelPicker h3, #rajolModelPicker p { margin:0; }
+#rajolModelPicker p { color:#bdbac9; font-size:.9rem; }
+#rajolModelPicker select {
+  width:100%; min-height:40px; padding:8px 26px 8px 10px;
+  border:1px solid #565671; border-radius:8px;
+  background-color:#10101c; color:#fff6e3;
+}
+#rajolModelPicker footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+#rajolModelPicker button, [data-rajol-model] {
+  padding:7px 12px; border:1px solid #565671; border-radius:8px;
+  background:#252538; color:#fff6e3; cursor:pointer;
+}
+#rajolModelPicker [data-save]:enabled { background:#ed803e; border-color:#ed803e; color:#161018; }
+#rajolModelPicker button:disabled { opacity:.48; cursor:default; }
+#rajolModelPicker :focus-visible, [data-rajol-model]:focus-visible { outline:2px solid #ed803e; outline-offset:3px; }

@@ -5,10 +5,18 @@ import {publicTopics} from './deepseek-topics.mjs'
 
 const db = new DatabaseSync('/data/usage.sqlite')
 db.exec('CREATE TABLE IF NOT EXISTS calls (id INTEGER PRIMARY KEY, month TEXT NOT NULL, micros INTEGER NOT NULL)')
-const budget = 5_000_000
+db.exec('CREATE TABLE IF NOT EXISTS usage_baselines (month TEXT PRIMARY KEY, through_id INTEGER NOT NULL, micros INTEGER NOT NULL)')
+const budget = null
 // Réserve conservée si la facturation d’un appel interrompu est inconnue.
 const reserve = 1500
-const monthly = db.prepare('SELECT count(*) calls, coalesce(sum(micros),0) micros FROM calls WHERE month=?')
+const monthly = db.prepare(`
+ SELECT count(c.id) AS calls,
+   coalesce(sum(CASE WHEN c.id > coalesce(b.through_id, 0) THEN c.micros ELSE 0 END), 0)
+     + coalesce(b.micros, 0) AS micros
+ FROM (SELECT ? AS month) AS period
+ LEFT JOIN usage_baselines b ON b.month=period.month
+ LEFT JOIN calls c ON c.month=period.month
+`)
 const insert = db.prepare('INSERT INTO calls(month,micros) VALUES(?,?)')
 const settle = db.prepare('UPDATE calls SET micros=? WHERE id=?')
 const month = () => new Date().toISOString().slice(0,7)
@@ -20,6 +28,13 @@ function messageContent(content){
  if(typeof content==='string')return safeText(content)
  if(!Array.isArray(content))return ''
  return content.filter(part=>part&&part.type==='text'&&typeof part.text==='string').map(part=>safeText(part.text)).join('\n')
+}
+function publicSearchQuery(content) {
+ const query = content.trim()
+ const explicit = query.match(/^(?:Recherche publique\s*:|\[RAJOL_CHERCHEUR_WEB\])\s*(.+)$/isu)
+ if (explicit) return explicit[1].trim()
+
+ return null
 }
 
 createServer(async (req,res)=>{
@@ -37,6 +52,7 @@ createServer(async (req,res)=>{
  let messages
  let tools=[]
  let toolChoice
+ let publicWeb=false
  let maxOutputTokens=4096
  let wantsStream=false
  if(compatible){
@@ -65,6 +81,19 @@ createServer(async (req,res)=>{
   if(systemIndex>=0){
    messages[systemIndex].content=(messages[systemIndex].content+'\n\nTu es Rajol. Utilise les outils Hermes disponibles quand ils répondent à la demande. N’affirme pas qu’une action a été faite avant que son outil confirme le résultat. Demande une validation avant toute écriture ou action importante.')
   }else messages.unshift({role:'system',content:'Tu es Rajol. Réponds directement en français. Utilise les outils Hermes disponibles quand ils répondent à la demande. N’affirme pas qu’une action a été faite avant que son outil confirme le résultat. Demande une validation avant toute écriture ou action importante.'})
+  const latest=value.messages.at(-1)
+  const search=latest?.role==='user'&&typeof latest.content==='string'
+   ? publicSearchQuery(latest.content)
+   : null
+  if(search){
+   publicWeb=true
+   tools=[{type:'deepseek_web_search'}]
+   toolChoice=undefined
+   messages=[
+    {role:'system',content:'Recherche sur le Web public. Privilégie les sources officielles, cite les liens et signale les faits que tu ne peux pas confirmer.'},
+    {role:'user',content:safeText(search)},
+   ]
+  }
  }else if(chat){
   let raw=''
   req.setEncoding('utf8')
@@ -83,7 +112,6 @@ createServer(async (req,res)=>{
  catch { return send(503,{}) }
  if(!key)return send(503,{})
  const period = month()
- if(monthly.get(period).micros+reserve>budget)return send(429,{})
  const id = insert.run(period,reserve).lastInsertRowid
  try{
   const result = await fetch('https://api.deepseek.com/chat/completions',{
@@ -92,7 +120,7 @@ createServer(async (req,res)=>{
    body:JSON.stringify({
     model:'deepseek-flash',thinking:{type:'disabled'},max_tokens:compatible?maxOutputTokens:320,stream:false,
     ...(compatible?{
-     tools:tools.length?tools:[{type:'deepseek_web_search'}],
+     ...(tools.length?{tools}:{}),
      ...(toolChoice?{tool_choice:toolChoice}:{})
     }:{}),
     messages:compatible?messages:chat?[
@@ -104,12 +132,18 @@ createServer(async (req,res)=>{
     ],
    }),
   })
+  if(result.status===402)return send(402,{error:{message:'DeepSeek a refusé la requête : solde insuffisant.'}})
+  if(result.status===429)return send(429,{error:{message:'DeepSeek limite temporairement les appels API.'}})
   if(!result.ok)return send(502,{})
   const data = await result.json()
   const input = data.usage?.prompt_tokens
   const output = data.usage?.completion_tokens
   if(Number.isSafeInteger(input)&&input>=0&&Number.isSafeInteger(output)&&output>=0){
-   settle.run(Math.ceil(input*0.3+output*1.2),id)
+   const reportedHit = data.usage?.prompt_cache_hit_tokens
+   const cacheHit = Number.isSafeInteger(reportedHit) && reportedHit >= 0
+    ? Math.min(input,reportedHit) : 0
+   // Peak prices in microdollars/token keep the local guard conservative.
+   settle.run(Math.ceil(cacheHit*0.006+(input-cacheHit)*0.3+output*1.2),id)
   }
   const message = data.choices?.[0]?.message
   let answer = typeof message?.content==='string'?message.content.trim():''
@@ -123,6 +157,7 @@ createServer(async (req,res)=>{
   if(answer&&citations.length){
    answer += '\n\nSources :\n' + citations.map((item,index)=>`${index+1}. ${item.title||item.url} — ${item.url}`).join('\n')
   }
+  if(publicWeb&&!citations.length)return send(503,{error:{message:'La recherche publique n’a renvoyé aucune source vérifiable.'}})
   if((!answer&&!toolCalls.length)||data.choices[0].finish_reason==='length')return send(502,{})
   if(compatible){
    const finishReason=toolCalls.length?'tool_calls':'stop'
