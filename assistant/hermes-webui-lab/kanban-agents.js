@@ -9,6 +9,7 @@
   let selected = null;
   let records = [];
   let profileModels = new Map();
+  let knownProfiles = new Set(['default']);
   let loading = false;
   let failed = false;
 
@@ -33,12 +34,13 @@
         const activity = loading && !records.length ? 'Chargement…' : failed && !active.length ? 'État indisponible'
           : active.length ? `En cours · ${active.length} tâche${active.length === 1 ? '' : 's'} · ${projects} projet${projects === 1 ? '' : 's'}`
           : queued.length ? `En attente · ${queued.length} tâche${queued.length === 1 ? '' : 's'}` : 'Aucune tâche en cours';
+        const profile = role === 'manager' ? 'default' : role;
         return `<div><button type="button" class="rajol-agent-tile" data-rajol-agent="${esc(role)}">
           <strong>${esc(roleName(role))}</strong>
           <span>${esc(profileModels.get(role === 'manager' ? 'default' : role) ||
             (role === 'manager' ? 'Modèle indisponible' : 'Pas de profil dédié'))}</span>
           <span><i class="rajol-activity ${active.length ? 'is-working' : queued.length ? 'is-queued' : ''}"></i>${activity}</span>
-        </button><button type="button" class="btn secondary" data-rajol-model="${esc(role)}">Changer le modèle</button></div>`;
+        </button><button type="button" class="btn secondary" data-rajol-model="${esc(role)}" ${knownProfiles.has(profile) ? '' : 'disabled title="Profil Hermes indisponible"'}>Changer le modèle</button></div>`;
       }).join('') + '</div>';
       for (const tile of board.querySelectorAll('[data-rajol-agent]')) tile.onclick = () => {
         selected = tile.dataset.rajolAgent;
@@ -50,8 +52,9 @@
       return;
     }
     const tasks = records.filter(row => row.agent === selected);
+    const selectedProfile = selected === 'manager' ? 'default' : selected;
     board.innerHTML = `<button type="button" class="btn secondary" data-rajol-back>← Tous les agents</button>
-      <button type="button" class="btn secondary" data-rajol-model="${esc(selected)}">Changer le modèle</button>
+      <button type="button" class="btn secondary" data-rajol-model="${esc(selected)}" ${knownProfiles.has(selectedProfile) ? '' : 'disabled title="Profil Hermes indisponible"'}>Changer le modèle</button>
       <h2>${esc(roleName(selected))}</h2>${warning}<div class="rajol-agent-grid">` + labels.map(([label], index) => {
         const entries = tasks.filter(task => columnFor(task.status) === index);
         return `<section class="rajol-agent-column"><h3>${label} · ${entries.length}</h3>
@@ -130,6 +133,8 @@
       if (profileData) profileModels = new Map((profileData.profiles || [])
         .filter(profile => typeof profile.model === 'string')
         .map(profile => [profile.name, profile.model]));
+      if (profileData) knownProfiles = new Set((profileData.profiles || [])
+        .map(profile => profile.name).filter(name => typeof name === 'string'));
       const projects = response.boards || [];
       const results = await Promise.allSettled(projects.map(async project => {
         const data = await api('/api/kanban/board?board=' + encodeURIComponent(project.slug));

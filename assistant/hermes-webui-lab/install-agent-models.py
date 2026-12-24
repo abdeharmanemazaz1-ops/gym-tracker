@@ -6,6 +6,7 @@ import sys
 root = Path(sys.argv[1])
 routes = root / "api/routes.py"
 panels = root / "static/panels.js"
+styles = root / "static/style.css"
 updated = routes.read_text()
 
 model_catalog = '''    if parsed.path == "/api/models":
@@ -60,10 +61,18 @@ panel_source = panels.read_text()
 marker = "/* Rajol agent overview */"
 if panel_source.count(marker) != 1:
     raise SystemExit("Missing Rajol agent overview")
+style_source = styles.read_text()
+style_marker = "/* Rajol per-agent model picker */"
+model_styles = (root.parent / "kanban-agents.css").read_text()
+if model_styles.count(style_marker) != 1:
+    raise SystemExit("Missing Rajol model picker styles")
+model_styles = model_styles[model_styles.index(style_marker):]
 
-for path in (routes, panels):
+for path in (routes, panels, styles):
     backup = root.parent / (path.name + ".before-rajol-model-picker")
     if not backup.exists():
         shutil.copy2(path, backup)
 routes.write_text(updated)
 panels.write_text(panel_source.split(marker)[0] + (root.parent / "kanban-agents.js").read_text())
+if style_marker not in style_source:
+    styles.write_text(style_source.rstrip() + "\n\n" + model_styles.lstrip())
