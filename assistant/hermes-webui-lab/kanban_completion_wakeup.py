@@ -64,7 +64,9 @@ def _build_text(board: str, task: sqlite3.Row, event: sqlite3.Row, comments: lis
         pass
 
     if event["kind"] == "completed":
-        heading = f"[Rajol] Le Chercheur a terminé « {title} » ({task['id']})."
+        heading = f"[Rajol] {task['assignee'] or 'Agent'} a terminé « {title} » ({task['id']})."
+    elif event["kind"] == "claim_rejected":
+        heading = f"[Rajol] « {title} » ({task['id']}) attend des tâches préalables."
     else:
         reason = str(payload.get("reason") or payload.get("error") or result).strip()
         heading = f"[Rajol] La carte « {title} » ({task['id']}) a le statut {status}."
@@ -99,15 +101,21 @@ def _deliver_one(board: str, kanban_path: Path, sub: sqlite3.Row, profile: str, 
         events = conn.execute(
             "SELECT id, kind, payload, created_at FROM task_events "
             "WHERE task_id = ? AND id > ? AND created_at >= ? "
-            "AND kind IN (?, ?, ?, ?, ?) ORDER BY id ASC LIMIT 100",
-            (task_id, old_ping, created_at, *TERMINAL_KINDS),
+            "AND (kind IN (?, ?, ?, ?, ?) OR (kind = 'claim_rejected' "
+            "AND json_valid(payload) AND json_extract(payload, '$.reason') = 'parents_not_done' "
+            "AND NOT EXISTS (SELECT 1 FROM task_events AS earlier "
+            "WHERE earlier.task_id = task_events.task_id AND earlier.kind = 'claim_rejected' "
+            "AND earlier.id <= ? AND earlier.created_at >= ? AND json_valid(earlier.payload) "
+            "AND json_extract(earlier.payload, '$.reason') = 'parents_not_done'))) "
+            "ORDER BY id ASC LIMIT 100",
+            (task_id, old_ping, created_at, *TERMINAL_KINDS, old_ping, created_at),
         ).fetchall()
         if not events:
             return False
         event = events[-1]
         event_id = int(event["id"])
         task = conn.execute(
-            "SELECT id, title, status, result FROM tasks WHERE id = ?", (task_id,)
+            "SELECT id, title, status, result, assignee FROM tasks WHERE id = ?", (task_id,)
         ).fetchone()
         if task is None:
             return False
@@ -296,7 +304,16 @@ def _wake_pending_deliveries(profile: str, state_db: Path) -> int:
             ]
             session.context_messages = context_messages + added
 
-        response = start_session_turn(webui_sid, WAKE_PROMPT, source="process_wakeup", on_admitted=on_admitted) or {}
+        prompt = WAKE_PROMPT + (
+            "\nPour une notification Kanban, consulte la carte et ses dépendances. "
+            "Si une suite a déjà été demandée, transmets le livrable complet à la carte existante "
+            "et vérifie son démarrage. En cas de blocage, identifie la dépendance précise et "
+            "corrige les doublons établis, ou indique dans le chat ce qui manque. "
+            "Ne promets pas une reprise tant qu’elle n’est pas constatée."
+        )
+        response = start_session_turn(
+            webui_sid, prompt, source="process_wakeup", on_admitted=on_admitted
+        ) or {}
         status = int(response.get("_status", 200) or 200)
         if status < 400 and response.get("stream_id"):
             _mark_deliveries_consumed(state_db, state_sid, [row["id"] for row in rows])
